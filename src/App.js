@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { loadCompanyData, persistCollection } from './utils/flowledgerApi';
 import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
 
 import PhotoCapture from './components/PhotoCapture';
@@ -15,28 +16,51 @@ import ReceiverView from './components/ReceiverView';
 
 const useStorage = () => {
   const [data, setData] = useState({
-    batches: [],
-    dispatches: [],
-    receipts: [],
-    incidents: [],
-    notifications: [],
-    analytics: { transporterScores: {} },
+    batches: [], dispatches: [], receipts: [], incidents: [], notifications: [],
+    analytics: { transporterScores: {} }
   });
+  const [storageError, setStorageError] = useState('');
+  const [loadingData, setLoadingData] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [session, setSession] = useState(null);
 
-  const save = (key, valueOrUpdater) => {
-    setData(prev => {
-      const value = typeof valueOrUpdater === 'function'
-        ? valueOrUpdater(prev[key])
-        : valueOrUpdater;
-      const updated = { ...prev, [key]: value };
-      try { localStorage.setItem('flowledger_v3', JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+  const load = async token => {
+    setLoadingData(true);
+    setStorageError('');
+    try {
+      const loaded = await loadCompanyData({ token });
+      setData(prev => ({ ...loaded, notifications: prev.notifications || [], analytics: prev.analytics || { transporterScores: {} } }));
+      setSession(token);
+    } catch (error) {
+      setStorageError(error.message || 'Could not load company records.');
+      throw error;
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const save = async (key, valueOrUpdater) => {
+    const value = typeof valueOrUpdater === 'function' ? valueOrUpdater(data[key]) : valueOrUpdater;
+    setSaving(true);
+    setStorageError('');
+    try {
+      if (key !== 'notifications' && key !== 'analytics') {
+        if (!session) throw new Error('Your server session has expired. Sign in again.');
+        await persistCollection(key, value, { token: session, user: window.__flowledgerUser });
+      }
+      setData(prev => ({ ...prev, [key]: value }));
+      return true;
+    } catch (error) {
+      setStorageError(error.message || 'Save failed. Your changes were not confirmed.');
+      throw error;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const addNotification = (type, message, severity = 'info') => {
     const n = { id: Date.now(), type, message, severity, timestamp: new Date().toISOString(), read: false };
-    save('notifications', prev => [n, ...(prev || [])].slice(0, 50));
+    setData(prev => ({ ...prev, notifications: [n, ...(prev.notifications || [])].slice(0, 50) }));
   };
 
   const updateAnalytics = (dispatchesOverride) => {
@@ -53,23 +77,12 @@ const useStorage = () => {
       if (d?.transporter && scores[d.transporter]) scores[d.transporter].incidents++;
     });
     Object.keys(scores).forEach(t => {
-      scores[t].trustScore = scores[t].total > 0
-        ? Math.round(((scores[t].total - scores[t].incidents) / scores[t].total) * 100)
-        : 100;
+      scores[t].trustScore = scores[t].total > 0 ? Math.round(((scores[t].total - scores[t].incidents) / scores[t].total) * 100) : 100;
     });
-    save('analytics', { ...data.analytics, transporterScores: scores });
+    setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  useEffect(() => {
-    try {
-      const s = localStorage.getItem('flowledger_v3');
-      if (s) setData(prev => ({ ...prev, ...JSON.parse(s) }));
-    } catch (e) {
-      console.warn('Failed to load saved data:', e);
-    }
-  }, []);
-
-  return { data, save, addNotification, updateAnalytics };
+  return { data, save, addNotification, updateAnalytics, load, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
@@ -231,7 +244,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -277,8 +290,11 @@ const App = () => {
         }).catch(() => {});
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
+      const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
+      window.__flowledgerUser = signedInUser;
+      await load(session.access_token);
       setAccessToken(session.access_token);
-      setUser({ id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id });
+      setUser(signedInUser);
       setPassword('');
     } catch (error) {
       setAuthError(error.message || 'Sign-in failed. Try again.');
@@ -298,6 +314,7 @@ const App = () => {
       }).catch(() => {});
     }
     setAccessToken('');
+    window.__flowledgerUser = null;
     setUser(null);
     setEmail('');
     setPassword('');
@@ -375,6 +392,9 @@ const App = () => {
       </header>
 
       <main className="max-w-2xl mx-auto p-4 pb-24">
+        {loadingData && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Loading company records…</p>}
+        {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Saving to secure company storage…</p>}
+        {storageError && <div role="alert" className="mb-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><strong>Save/load error:</strong> {storageError}</div>}
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
         {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} updateAnalytics={updateAnalytics} />}
         {user.role === 'driver'      && <DriverView      {...sharedProps} />}
@@ -386,7 +406,7 @@ const App = () => {
         <div className="max-w-2xl mx-auto px-4 py-3 flex justify-between items-center text-xs text-gray-500">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-            <span>Offline-ready</span>
+            <span>Server-synced records</span>
           </div>
           <div className="flex gap-3">
             <span>📦 {data.batches.length}</span>
