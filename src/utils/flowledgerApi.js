@@ -36,7 +36,7 @@ const fromDispatch = d => ({
   quantity:Number(d.quantity),status:d.status,custody:d.custody || 'company',
   prepared_by:d.preparedBy || d.prepared_by,prepared_at:d.preparedAt || d.prepared_at,
   approved_by:d.approvedBy || d.approved_by,approved_at:d.approvedAt || d.approved_at,
-  transporter:d.transporter || null,driver:d.driver || null,vehicle:d.vehicle || null,
+  transporter:d.transporter || null,driver:d.driver || null,driver_id:d.driverUserId || d.driver_id || null,vehicle:d.vehicle || null,
   expected_at:d.expectedDelivery || d.expected_at || null,
   departed_at:d.departedAt || d.departed_at || null,departed_by:d.departedBy || d.departed_by || null,
   received_at:d.receivedAt || d.received_at || null,received_by:d.receivedBy || d.received_by || null,
@@ -46,7 +46,7 @@ const fromDispatch = d => ({
 const toDispatch = d => ({
   id:d.id,batchId:d.batch_id,quantity:d.quantity,status:d.status,custody:d.custody,
   preparedBy:d.prepared_by,preparedAt:d.prepared_at,approvedBy:d.approved_by,
-  approvedAt:d.approved_at,transporter:d.transporter,driver:d.driver,vehicle:d.vehicle,
+  approvedAt:d.approved_at,transporter:d.transporter,driver:d.driver,driverUserId:d.driver_id,vehicle:d.vehicle,
   expectedDelivery:d.expected_at,departedAt:d.departed_at,departedBy:d.departed_by,
   receivedAt:d.received_at,receivedBy:d.received_by,quantityReceived:d.received_qty,
   rejectReason:d.reject_reason,photos:d.photos || {}
@@ -81,16 +81,17 @@ const toReceipt = r => ({
 });
 
 export async function loadFlowLedger(token) {
-  const [batches,dispatches,incidents,receipts] = await Promise.all([
+  const [batches,dispatches,incidents,receipts,profiles] = await Promise.all([
     request('/rest/v1/fl_batches?select=*&order=created_at.desc',token),
     request('/rest/v1/fl_dispatches?select=*&order=prepared_at.desc',token),
     request('/rest/v1/fl_incidents?select=*&order=reported_at.desc',token),
-    request('/rest/v1/fl_receipts?select=*&order=received_at.desc',token)
+    request('/rest/v1/fl_receipts?select=*&order=received_at.desc',token),
+    request('/rest/v1/fl_profiles?select=id,name,role&order=name.asc',token)
   ]);
   return {
     batches:batches.map(toBatch),dispatches:dispatches.map(toDispatch),
     incidents:incidents.map(toIncident),receipts:receipts.map(toReceipt),
-    notifications:[],analytics:{transporterScores:{}}
+    profiles,notifications:[],analytics:{transporterScores:{}}
   };
 }
 
@@ -121,8 +122,6 @@ export async function persistFlowLedgerCollection(key, value, session) {
     return persistRows('fl_batches',rows,session.accessToken);
   }
   if (key === 'dispatches') {
-    const batches = await request('/rest/v1/fl_batches?select=id&limit=1',session.accessToken);
-    void batches;
     const rows = [];
     for (const row of scoped) rows.push(fromDispatch({...row,photos:await uploadPhotoSet(row.photos,session,row.id)}));
     return persistRows('fl_dispatches',rows,session.accessToken);
