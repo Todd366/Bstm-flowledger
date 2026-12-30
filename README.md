@@ -2,7 +2,7 @@
 
 Status: [PROTOTYPE] — build verified; end-to-end cross-device operation not yet verified.
 
-**Modern, scalable supply chain custody management system with real-time tracking, AI-powered analytics, and enterprise-grade subscription management.**
+**FlowLedger records custody from intake through dispatch and receipt, with company-scoped evidence and role-based access.**
 
 ## 🚀 Features
 
@@ -17,7 +17,7 @@ Status: [PROTOTYPE] — build verified; end-to-end cross-device operation not ye
 - ✅ **Subscription Tiers** - Startup, Professional, Enterprise plans
 - ✅ **Error Boundaries** - Graceful error handling
 - ✅ **Input Validation** - Security-first data validation
-- ✅ **Access Gate** - Email verification system
+- ✅ **Supabase Auth** - Email/password sessions with company profiles
 - ✅ **Error Logging** - Comprehensive debugging tools
 - ✅ **Auto-Logout** - Session management
 - ✅ **Notification System** - Real-time alerts
@@ -147,7 +147,7 @@ FEATURES: {
 6. Submit batch
 
 ### For Managers
-1. Login with PIN: [retired demo PIN]
+1. Sign in with your assigned email and password
 2. View Analytics Dashboard
 3. Monitor Live Tracking
 4. Review Incidents
@@ -174,23 +174,24 @@ window.location.reload()
 ErrorHandler.log('DEBUG', 'Your message here')
 ```
 
-## 📊 API Integration Ready
+## Data and evidence
 
-Current version uses localStorage. To connect backend:
+Operational records load from and save to Supabase:
+- `fl_batches`, `fl_dispatches`, `fl_incidents`, and `fl_receipts`
+- Company-scoped Row Level Security and role-specific write policies
+- Private `flowledger-evidence` storage for intake, dispatch, receipt and signature images
+- Receiver signatures are captured on the touchscreen and stored as private evidence
+- The interface reports server save failures instead of showing a successful save
 
-1. Update `REACT_APP_API_URL` in `.env`
-2. Modify `utils/auth.js` to call API endpoints
-3. Replace localStorage calls with API calls
-4. Add request/response interceptors
+Required Vercel environment variables:
+- `REACT_APP_SUPABASE_URL`
+- `REACT_APP_SUPABASE_ANON_KEY` (Supabase publishable key)
 
-Example API endpoints:
-```
-POST /api/auth/login
-POST /api/batches
-GET /api/batches
-POST /api/dispatches
-POST /api/incidents
-```
+A user must exist in Supabase Auth and have a matching `public.fl_profiles` row linked to a company. Company and staff provisioning is an administrator task; the application does not create privileged accounts automatically.
+
+## Release status
+
+This branch adds the server persistence layer and role-scoped workflows. It still requires a provisioned test company with one account for each role, a full multi-device workflow test, a backup-and-restore test, legal review of terms/privacy, and production deployment verification. Do not treat a passing build as operational verification.
 
 ## 🔒 Security Best Practices
 
@@ -241,9 +242,9 @@ CMD ["npm", "start"]
 | Issue | Solution |
 |-------|----------|
 | Camera not working | Check browser permissions, use HTTPS |
-| Data not persisting | Check localStorage quota (5-10MB limit) |
+| Data not persisting | Check the in-app sync error and Supabase policies |
 | Slow performance | Clear localStorage, disable unnecessary features |
-| Login fails | Verify PIN format (4 digits), check browser console |
+| Login fails | Confirm the Auth user has an active `fl_profiles` company role |
 
 ## 📞 Support & Contact
 
@@ -293,5 +294,5 @@ Proprietary - BSTM Systems © 2024-2026
 
 ---
 
-**Last Updated**: June 2, 2026  
+**Last Updated**: December 30, 2026  
 **Maintainer**: BSTM Ecosystem
