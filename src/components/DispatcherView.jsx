@@ -7,17 +7,17 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
   const [form, setForm] = useState({});
 
   const approve = async () => {
-    if (!form.trans || !form.driver || !form.driverUserId || !form.vehicle || !form.exp) {
+    if (!form.trans?.trim() || !form.driver || !form.driverUserId || !form.vehicle?.trim() || !form.exp || !Number.isFinite(new Date(form.exp).getTime()) || new Date(form.exp) <= new Date()) {
       alert('All fields required');
       return;
     }
     const updated = {
       ...sel,
       status: 'approved',
-      transporter: form.trans,
+      transporter: form.trans.trim(),
       driver: form.driver,
       driverUserId: form.driverUserId,
-      vehicle: form.vehicle,
+      vehicle: form.vehicle.trim(),
       expectedDelivery: form.exp,
       approvedBy: user.name,
       approvedAt: new Date().toISOString(),
