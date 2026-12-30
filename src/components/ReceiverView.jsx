@@ -20,13 +20,14 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
     const mismatch = parseInt(form.qty) !== dispatch.quantity;
     const damaged = form.cond === 'damaged';
 
+    let incident = null;
     if (mismatch || damaged) {
       if (!photos.damage) {
         alert('Damage/discrepancy photo required');
         return;
       }
-      const incident = {
-        id: `INC-${Date.now()}`,
+      incident = {
+        id: `INC-${dispatch.id}`,
         dispatchId: dispatch.id,
         type: damaged ? 'damage' : 'mismatch',
         quantityExpected: dispatch.quantity,
@@ -40,23 +41,10 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       };
       const incidentSaved = await save('incidents', [...data.incidents, incident]);
       if (!incidentSaved) { alert('Incident evidence was not saved. Do not submit again until sync is restored.'); return; }
-      sendElosEvent('INCIDENT_REPORTED', incident.id, {
-        dispatchId: incident.dispatchId,
-        type: incident.type,
-        quantityExpected: incident.quantityExpected,
-        quantityReceived: incident.quantityReceived,
-        condition: incident.condition,
-        reason: incident.reason,
-      });
-      addNotification(
-        'Incident Reported',
-        `${dispatch.productName}: ${form.reason || 'discrepancy detected'}`,
-        'critical'
-      );
     }
 
     const receipt = {
-      id: `REC-${Date.now()}`,
+      id: `REC-${dispatch.id}`,
       dispatchId: dispatch.id,
       quantityReceived: parseInt(form.qty),
       condition: form.cond,
@@ -69,16 +57,23 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
 
     const receiptSaved = await save('receipts', [...data.receipts, receipt]);
     if (!receiptSaved) { alert('Receipt was not saved. Check the sync message and retry.'); return; }
-    sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
-      dispatchId: receipt.dispatchId,
-      quantityReceived: receipt.quantityReceived,
-      condition: receipt.condition,
-      hasIncident: receipt.hasIncident,
-    });
     const dispatchSaved = await save('dispatches', data.dispatches.map(d =>
       d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver', receivedAt: receipt.receivedAt, receivedBy: user.name, quantityReceived: receipt.quantityReceived } : d
     ));
     if (!dispatchSaved) { alert('Receipt was saved, but delivery status did not update. Contact the manager before retrying.'); return; }
+
+    if (incident) {
+      sendElosEvent('INCIDENT_REPORTED',incident.id,{
+        dispatchId:incident.dispatchId,type:incident.type,
+        quantityExpected:incident.quantityExpected,quantityReceived:incident.quantityReceived,
+        condition:incident.condition,reason:incident.reason
+      });
+      addNotification('Incident Reported',`${dispatch.productName}: ${form.reason || 'discrepancy detected'}`,'critical');
+    }
+    sendElosEvent('RECEIPT_COMPLETED',receipt.id,{
+      dispatchId:receipt.dispatchId,quantityReceived:receipt.quantityReceived,
+      condition:receipt.condition,hasIncident:receipt.hasIncident
+    });
 
     if (!mismatch && !damaged) {
       addNotification('Receipt Complete', `${dispatch.productName} received clean`, 'success');
