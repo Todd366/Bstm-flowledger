@@ -48,8 +48,8 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
     }
     const qty = Number(form.qty);
     if (!Number.isSafeInteger(qty)) { alert('Enter a whole quantity.'); return; }
-    if (qty <= 0 || qty > batch.quantity) {
-      alert(`Quantity must be between 1 and ${batch.quantity}`);
+    if (qty <= 0 || qty > Number(batch.remainingQuantity ?? batch.quantity)) {
+      alert(`Quantity must be between 1 and ${Number(batch.remainingQuantity ?? batch.quantity)}`);
       return;
     }
     const dispatch = {
@@ -102,7 +102,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
           <h2 className="text-2xl font-bold">Prepare Dispatch</h2>
           <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg">
             <p className="font-bold text-lg">{batch.productName}</p>
-            <p className="text-sm text-gray-600">Available: {batch.quantity} units</p>
+            <p className="text-sm text-gray-600">Available: {batch.remainingQuantity ?? batch.quantity} units</p>
             <p className="text-sm text-gray-600">Value: P {(batch.quantity * batch.unitCost).toFixed(2)}</p>
           </div>
           <input type="number" placeholder="Qty to dispatch *" className="w-full p-3 border-2 rounded-lg text-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
@@ -137,7 +137,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
     );
   }
 
-  const inStorage = data.batches.filter(b => b.status === 'in_storage').length;
+  const inStorage = data.batches.filter(b => b.status === 'in_storage' && Number(b.remainingQuantity ?? b.quantity) > 0).length;
   const totalVal = data.batches.reduce((s, b) => s + (b.quantity * b.unitCost), 0);
 
   return (
