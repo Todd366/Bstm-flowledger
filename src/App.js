@@ -248,7 +248,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics } = useStorage();
+  const { data, save, addNotification, updateAnalytics, connect, disconnect, syncState, syncError } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -294,8 +294,10 @@ const App = () => {
         }).catch(() => {});
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
+      const nextUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
+      await connect({ accessToken: session.access_token, userId: session.user.id, companyId: profile.company_id });
       setAccessToken(session.access_token);
-      setUser({ id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id });
+      setUser(nextUser);
       setPassword('');
     } catch (error) {
       setAuthError(error.message || 'Sign-in failed. Try again.');
@@ -314,6 +316,7 @@ const App = () => {
         headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` }
       }).catch(() => {});
     }
+    disconnect();
     setAccessToken('');
     setUser(null);
     setEmail('');
@@ -375,7 +378,7 @@ const App = () => {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-white bg-opacity-20 px-3 py-1 rounded-full">
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-              <span className="text-xs font-semibold">Live</span>
+              <span className="text-xs font-semibold">{syncState === 'synced' ? 'Synced' : syncState === 'saving' ? 'Saving…' : syncState === 'loading' ? 'Loading…' : syncState === 'error' ? 'Sync issue' : 'Offline'}</span>
             </div>
             <NotificationBell
               count={(data.notifications || []).filter(n => !n.read).length}
@@ -392,6 +395,7 @@ const App = () => {
       </header>
 
       <main className="max-w-2xl mx-auto p-4 pb-24">
+        {syncError && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">Database sync issue: {syncError}</div>}
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
         {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} updateAnalytics={updateAnalytics} />}
         {user.role === 'driver'      && <DriverView      {...sharedProps} />}
