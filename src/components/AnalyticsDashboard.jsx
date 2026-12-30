@@ -12,7 +12,7 @@ const AnalyticsDashboard = ({ data }) => {
   const lossValue = data.incidents.reduce((sum, inc) => {
     const dispatch = data.dispatches.find(d => d.id === inc.dispatchId);
     const batch = data.batches.find(b => b.id === dispatch?.batchId);
-    const lostQty = (inc.quantityExpected - inc.quantityReceived) || 0;
+    const lostQty = Math.max(0,(inc.quantityExpected - inc.quantityReceived) || 0);
     return sum + (lostQty * (batch?.unitCost || 0));
   }, 0);
 
@@ -25,7 +25,7 @@ const AnalyticsDashboard = ({ data }) => {
             <div>
               <p className="text-xs opacity-90">Batches</p>
               <p className="text-3xl font-bold">{totalBatches}</p>
-              <p className="text-sm mt-1">P {totalValue.toLocaleString()}</p>
+              <p className="text-sm mt-1">P {totalValue.toLocaleString()} recorded value</p>
             </div>
             <Package className="w-12 h-12 opacity-80" />
           </div>
