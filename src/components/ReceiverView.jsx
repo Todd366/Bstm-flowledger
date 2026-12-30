@@ -17,21 +17,24 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
       return;
     }
     const dispatch = data.dispatches.find(d => d.id === sel);
-    const mismatch = parseInt(form.qty) !== dispatch.quantity;
+    const receivedQuantity = Number(form.qty);
+    if (!Number.isSafeInteger(receivedQuantity) || receivedQuantity <= 0) { alert('Enter a whole received quantity greater than zero.'); return; }
+    if (!dispatch) { alert('This dispatch is no longer available. Reload the records.'); return; }
+    const mismatch = receivedQuantity !== dispatch.quantity;
     const damaged = form.cond === 'damaged';
     let incident = null;
 
     if (mismatch || damaged) {
-      if (!photos.damage) {
-        alert('Damage/discrepancy photo required');
+      if (!photos.damage || !form.reason) {
+        alert('A damage/discrepancy photo and reason are required.');
         return;
       }
       incident = {
-        id: `INC-${Date.now()}`,
+        id: `INC-${crypto.randomUUID()}`,
         dispatchId: dispatch.id,
         type: damaged ? 'damage' : 'mismatch',
         quantityExpected: dispatch.quantity,
-        quantityReceived: parseInt(form.qty),
+        quantityReceived: receivedQuantity,
         condition: form.cond,
         reason: form.reason,
         photos,
@@ -56,7 +59,7 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
     }
 
     const receipt = {
-      id: `REC-${Date.now()}`,
+      id: `REC-${crypto.randomUUID()}`,
       dispatchId: dispatch.id,
       quantityReceived: parseInt(form.qty),
       condition: form.cond,
