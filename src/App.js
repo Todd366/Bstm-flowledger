@@ -23,14 +23,16 @@ const useStorage = () => {
   const [loadingData, setLoadingData] = useState(false);
   const [saving, setSaving] = useState(false);
   const [session, setSession] = useState(null);
+  const [sessionUser, setSessionUser] = useState(null);
 
-  const load = async token => {
+  const load = async (token, signedInUser) => {
     setLoadingData(true);
     setStorageError('');
     try {
       const loaded = await loadCompanyData({ token });
       setData(prev => ({ ...loaded, notifications: prev.notifications || [], analytics: prev.analytics || { transporterScores: {} } }));
       setSession(token);
+      setSessionUser(signedInUser);
     } catch (error) {
       setStorageError(error.message || 'Could not load company records.');
       throw error;
@@ -46,7 +48,7 @@ const useStorage = () => {
     try {
       if (key !== 'notifications' && key !== 'analytics') {
         if (!session) throw new Error('Your server session has expired. Sign in again.');
-        const savedValue = await persistCollection(key, value, { token: session, user: window.__flowledgerUser, previousRecords: data[key] || [] });
+        const savedValue = await persistCollection(key, value, { token: session, user: sessionUser, previousRecords: data[key] || [] });
         setData(prev => ({ ...prev, [key]: savedValue || value }));
       } else {
         setData(prev => ({ ...prev, [key]: value }));
@@ -59,6 +61,8 @@ const useStorage = () => {
       setSaving(false);
     }
   };
+
+  const clearSession = () => { setSession(null); setSessionUser(null); };
 
   const prepareDispatch = async dispatch => {
     if (!session) throw new Error('Your server session has expired. Sign in again.');
@@ -111,7 +115,7 @@ const useStorage = () => {
     setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  return { data, save, addNotification, updateAnalytics, load, completeReceipt, prepareDispatch, storageError, loadingData, saving };
+  return { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
@@ -307,7 +311,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics, load, completeReceipt, prepareDispatch, storageError, loadingData, saving } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -354,8 +358,7 @@ const App = () => {
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
       const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
-      window.__flowledgerUser = signedInUser;
-      await load(session.access_token);
+      await load(session.access_token, signedInUser);
       setAccessToken(session.access_token);
       setUser(signedInUser);
       setPassword('');
@@ -377,7 +380,7 @@ const App = () => {
       }).catch(() => {});
     }
     setAccessToken('');
-    window.__flowledgerUser = null;
+    clearSession();
     setUser(null);
     setEmail('');
     setPassword('');
