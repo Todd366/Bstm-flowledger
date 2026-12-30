@@ -56,7 +56,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
         <TrustBadge score={user.trustScore} />
       </div>
       <h3 className="font-semibold text-gray-700">
-        {mine.length > 0 ? 'My Assigned Deliveries' : 'All Approved Deliveries'}
+        My Assigned Deliveries
       </h3>
       {displayList.length === 0 ? (
         <div className="text-center py-12">
