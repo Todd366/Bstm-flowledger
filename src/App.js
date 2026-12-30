@@ -275,6 +275,7 @@ const App = () => {
     }
     setAuthBusy(true);
     setAuthError('');
+    let activeToken = null;
     try {
       const signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
         method: 'POST',
@@ -282,6 +283,7 @@ const App = () => {
         body: JSON.stringify({ email: email.trim().toLowerCase(), password })
       });
       const session = await signIn.json();
+      activeToken = session.access_token || null;
       if (!signIn.ok || !session.access_token || !session.user?.id) {
         throw new Error(session.msg || session.message || 'Email or password is incorrect.');
       }
@@ -306,6 +308,8 @@ const App = () => {
       setUser(nextUser);
       setPassword('');
     } catch (error) {
+      if (activeToken) await fetch(`${supabaseUrl}/auth/v1/logout`, { method:'POST', headers:{ apikey:supabaseKey, Authorization:`Bearer ${activeToken}` } }).catch(()=>{});
+      disconnect();
       setAuthError(error.message || 'Sign-in failed. Try again.');
       setPassword('');
     } finally {
@@ -413,7 +417,7 @@ const App = () => {
         <div className="max-w-2xl mx-auto px-4 py-3 flex justify-between items-center text-xs text-gray-500">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-            <span>Offline-ready</span>
+            <span>Company records sync to server</span>
           </div>
           <div className="flex gap-3">
             <span>📦 {data.batches.length}</span>
