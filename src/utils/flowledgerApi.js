@@ -76,6 +76,29 @@ async function storePhotoSet(photos, context) {
   return result;
 }
 
+async function signedEvidenceUrl(path, token) {
+  if (!path) return null;
+  const encodedPath = String(path).split('/').map(encodeURIComponent).join('/');
+  const result = await api(`/storage/v1/object/sign/${BUCKET}/${encodedPath}`, token, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 })
+  });
+  const signed = result?.signedURL || result?.signedUrl;
+  if (!signed) return null;
+  return signed.startsWith('http') ? signed : `${API_URL}/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`;
+}
+
+async function resolvePhotoSet(photos, token) {
+  const resolved = {};
+  for (const [key, value] of Object.entries(photos || {})) {
+    if (Array.isArray(value)) {
+      resolved[key] = await Promise.all(value.map(async photo => photo?.path ? { ...photo, signedUrl: await signedEvidenceUrl(photo.path, token) } : photo));
+    } else {
+      resolved[key] = value?.path ? { ...value, signedUrl: await signedEvidenceUrl(value.path, token) } : value;
+    }
+  }
+  return resolved;
+}
+
 export async function loadCompanyData({ token }) {
   const tables = ['fl_batches','fl_dispatches','fl_receipts','fl_incidents'];
   const results = await Promise.all(tables.map(table =>
@@ -84,14 +107,21 @@ export async function loadCompanyData({ token }) {
   const [batches, dispatches, receipts, incidents] = results;
   const drivers = await api('/rest/v1/fl_profiles?select=id,name,role&role=eq.driver&order=name.asc', token);
   const batchMap = new Map(batches.map(row => [row.id, row]));
+  const [resolvedBatches, resolvedDispatches, resolvedReceipts, resolvedIncidents] = await Promise.all([
+    Promise.all(batches.map(async row => ({ ...row, intake_photos: await resolvePhotoSet(row.intake_photos, token) }))),
+    Promise.all(dispatches.map(async row => ({ ...row, photos: await resolvePhotoSet(row.photos, token) }))),
+    Promise.all(receipts.map(async row => ({ ...row, photos: await resolvePhotoSet(row.photos, token), signature_signed_url: await signedEvidenceUrl(row.signature_path, token) }))),
+    Promise.all(incidents.map(async row => ({ ...row, photos: await resolvePhotoSet(row.photos, token) })))
+  ]);
+  const resolvedBatchMap = new Map(resolvedBatches.map(row => [row.id, row]));
   return {
-    batches: batches.map(row => ({
+    batches: resolvedBatches.map(row => ({
       id: row.id, productName: row.product, supplier: row.supplier, quantity: row.quantity,
       unitCost: Number(row.unit_cost || 0), createdBy: row.created_by, createdAt: row.created_at,
       photos: row.intake_photos || {}, status: row.status, custody: row.custody
     })),
-    dispatches: dispatches.map(row => {
-      const batch = batchMap.get(row.batch_id);
+    dispatches: resolvedDispatches.map(row => {
+      const batch = resolvedBatchMap.get(row.batch_id);
       return {
         id: row.id, batchId: row.batch_id, productName: batch?.product || 'Unknown product',
         quantity: row.quantity, status: row.status, custody: row.custody,
@@ -102,12 +132,12 @@ export async function loadCompanyData({ token }) {
         receivedQty: row.received_qty, photos: row.photos || {}, signaturePath: row.signature_path
       };
     }),
-    receipts: receipts.map(row => ({
+    receipts: resolvedReceipts.map(row => ({
       id: row.id, batchId: row.batch_id, dispatchId: row.dispatch_id, quantityReceived: row.quantity_received,
       condition: row.condition, receivedBy: row.received_by, receivedAt: row.received_at,
-      hasIncident: row.has_incident, signaturePath: row.signature_path, photos: row.photos || {}
+      hasIncident: row.has_incident, signaturePath: row.signature_path, signatureSignedUrl: row.signature_signed_url, photos: row.photos || {}
     })),
-    incidents: incidents.map(row => ({
+    incidents: resolvedIncidents.map(row => ({
       id: row.id, dispatchId: row.dispatch_id, batchId: row.batch_id, type: row.type,
       quantityExpected: row.qty_expected, quantityReceived: row.qty_received,
       condition: row.condition, reason: row.reason, custodyAtIncident: row.custody_at_incident,
