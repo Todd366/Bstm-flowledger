@@ -11,7 +11,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
   const [photos, setPhotos] = useState({});
   const [signature, setSignature] = useState(null);
 
-  const complete = () => {
+  const complete = async () => {
     if (!photos.received || !form.qty || !form.cond || !signature) {
       alert('Add the received-items photo, quantity, condition and receiver signature.');
       return;
@@ -38,7 +38,8 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         reportedAt: new Date().toISOString(),
         custodyAtIncident: dispatch.custody
       };
-      save('incidents', [...data.incidents, incident]);
+      const incidentSaved = await save('incidents', [...data.incidents, incident]);
+      if (!incidentSaved) { alert('Incident evidence was not saved. Do not submit again until sync is restored.'); return; }
       sendElosEvent('INCIDENT_REPORTED', incident.id, {
         dispatchId: incident.dispatchId,
         type: incident.type,
@@ -66,16 +67,18 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       signature
     };
 
-    save('receipts', [...data.receipts, receipt]);
+    const receiptSaved = await save('receipts', [...data.receipts, receipt]);
+    if (!receiptSaved) { alert('Receipt was not saved. Check the sync message and retry.'); return; }
     sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
       dispatchId: receipt.dispatchId,
       quantityReceived: receipt.quantityReceived,
       condition: receipt.condition,
       hasIncident: receipt.hasIncident,
     });
-    save('dispatches', data.dispatches.map(d =>
-      d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver' } : d
+    const dispatchSaved = await save('dispatches', data.dispatches.map(d =>
+      d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver', receivedAt: receipt.receivedAt, receivedBy: user.name, quantityReceived: receipt.quantityReceived } : d
     ));
+    if (!dispatchSaved) { alert('Receipt was saved, but delivery status did not update. Contact the manager before retrying.'); return; }
 
     if (!mismatch && !damaged) {
       addNotification('Receipt Complete', `${dispatch.productName} received clean`, 'success');
