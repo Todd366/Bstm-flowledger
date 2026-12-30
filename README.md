@@ -45,15 +45,12 @@ npm install
 ```
 
 ### Step 3: Setup Environment Variables
-```bash
-cp .env.example .env
-```
+Create a local environment file named `.env.local`:
 
 Edit `.env` with your configuration:
 ```
-REACT_APP_API_URL=http://localhost:3001
-REACT_APP_ENVIRONMENT=development
-REACT_APP_VERSION=2.0.0
+REACT_APP_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+REACT_APP_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 
 ### Step 4: Start Development Server
@@ -156,17 +153,7 @@ FEATURES: {
 ## 🐛 Debugging
 
 ### View Error Logs
-```javascript
-// In browser console:
-localStorage.getItem('flowledger_error_logs')
-```
-
-### Clear All Data
-```javascript
-// In browser console:
-localStorage.clear()
-window.location.reload()
-```
+The application displays operational database sync errors in the signed-in interface. Do not clear browser storage to troubleshoot company records; operational records are held in Supabase.
 
 ### Enable Debug Mode
 ```javascript
