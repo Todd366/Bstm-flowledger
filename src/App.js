@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { isAllowedFlowLedgerRole } from './utils/flowledgerValidation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow } from './utils/flowledgerApi';
+import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow, revokeSession } from './utils/flowledgerApi';
 import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
@@ -387,15 +387,9 @@ const App = () => {
   };
 
   const logout = async () => {
-    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
-    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-    if (accessToken?.accessToken && supabaseUrl && supabaseKey) {
-      await fetch(`${supabaseUrl}/auth/v1/logout`, {
-        method: 'POST',
-        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken.accessToken}` }
-      }).catch(() => {});
-    }
-    setAccessToken('');
+    try { if (accessToken?.accessToken) await revokeSession(accessToken); }
+    catch (error) { console.warn('Session revocation failed:', error.message); }
+    setAccessToken(null);
     clearSession();
     setUser(null);
     setEmail('');
