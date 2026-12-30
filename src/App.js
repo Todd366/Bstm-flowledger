@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { loadCompanyData, persistCollection } from './utils/flowledgerApi';
 import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
 
@@ -90,6 +92,30 @@ const useStorage = () => {
 // ─── Manager View ────────────────────────────────────────────────────────────
 
 const ManagerView = ({ data }) => {
+  const exportTimeline = (batch, dispatches, receipts, incidents) => {
+    const pdf = new jsPDF();
+    pdf.setFontSize(18); pdf.text('FlowLedger Custody Timeline', 14, 18);
+    pdf.setFontSize(10); pdf.text(`Batch: ${batch.id} | Product: ${batch.productName}`, 14, 27);
+    pdf.text(`Quantity: ${batch.quantity} | Supplier: ${batch.supplier || 'Unknown'}`, 14, 33);
+    const rows = [];
+    rows.push(['Batch created', batch.createdAt || '', batch.createdBy || '', `${batch.quantity} units`]);
+    dispatches.forEach(d => {
+      rows.push(['Dispatch prepared', d.preparedAt || '', d.preparedBy || '', `${d.quantity} units`]);
+      if (d.approvedAt) rows.push(['Dispatch approved', d.approvedAt, d.approvedBy || '', `${d.driver || ''} / ${d.vehicle || ''}`]);
+      if (d.departedAt) rows.push(['Departed', d.departedAt, d.departedBy || d.driver || '', d.status]);
+      receipts.filter(r => r.dispatchId === d.id).forEach(r => rows.push(['Received', r.receivedAt, r.receivedBy, `${r.quantityReceived} units • ${r.condition} • signed: ${r.signaturePath ? 'yes' : 'no'}`]));
+      incidents.filter(i => i.dispatchId === d.id).forEach(i => rows.push(['Incident: ' + i.type, i.reportedAt, i.reportedBy, `${i.quantityExpected} expected / ${i.quantityReceived} received • ${i.reason || ''}`]));
+    });
+    autoTable(pdf, { startY: 40, head: [['Event','Date','Actor','Details']], body: rows, styles: { fontSize: 8 } });
+    pdf.save(`FlowLedger-${batch.id}-timeline.pdf`);
+  };
+  const exportBackup = () => {
+    const payload = { app: 'FlowLedger-Ω', version: 1, exportedAt: new Date().toISOString(), data: { batches: data.batches, dispatches: data.dispatches, receipts: data.receipts, incidents: data.incidents } };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `flowledger-backup-${new Date().toISOString().slice(0,10)}.json`;
+    anchor.click(); URL.revokeObjectURL(url);
+  };
   const [tab, setTab] = useState('analytics');
   const [selBatch, setSelBatch] = useState(null);
   const unread = (data.notifications || []).filter(n => !n.read).length;
@@ -148,7 +174,7 @@ const ManagerView = ({ data }) => {
           ))}
         </div>
         <button
-          onClick={() => alert('PDF export: install jsPDF and uncomment generatePDF()')}
+          onClick={() => exportTimeline(batch, dispatches, receipts, incidents)}
           className="w-full bg-blue-600 text-white p-3 rounded-lg flex items-center justify-center gap-2"
         >
           <Download className="w-5 h-5" />
@@ -161,7 +187,7 @@ const ManagerView = ({ data }) => {
   const loss = data.incidents.reduce((s, i) => {
     const d = data.dispatches.find(x => x.id === i.dispatchId);
     const b = data.batches.find(x => x.id === d?.batchId);
-    return s + ((i.quantityExpected - i.quantityReceived) * (b?.unitCost || 0));
+    return s + (Math.max(0, i.quantityExpected - i.quantityReceived) * (b?.unitCost || 0));
   }, 0);
 
   return (
@@ -169,7 +195,7 @@ const ManagerView = ({ data }) => {
       <h2 className="text-2xl font-bold">Manager Dashboard</h2>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {[['analytics','Analytics'], ['map','Live Map'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
+        {[['analytics','Analytics'], ['map','Live Map'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`], ['data','Data & help']].map(([k, l]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
@@ -215,6 +241,16 @@ const ManagerView = ({ data }) => {
       )}
 
       {tab === 'map' && <LiveMap dispatches={data.dispatches} />}
+
+      {tab === 'data' && <section className="space-y-3 rounded-xl border bg-white p-4">
+        <h3 className="font-bold">Company data</h3>
+        <p className="text-sm text-gray-600">Download a copy of the records currently loaded from the company database. This export is not a substitute for a verified database backup and restore.</p>
+        <button onClick={exportBackup} className="w-full rounded-lg bg-blue-700 p-3 font-semibold text-white">Download data backup (JSON)</button>
+        <h3 className="pt-2 font-bold">Help</h3>
+        <p className="text-sm text-gray-600">For help, contact your company manager. Include the affected batch or dispatch ID, the time, and the error shown. Do not send passwords or authentication tokens.</p>
+        <h3 className="pt-2 font-bold">Privacy and terms</h3>
+        <p className="text-sm text-gray-600">FlowLedger stores custody records, photographs and receiver signatures in private, company-scoped storage. Access is controlled by assigned company roles. Use the system only for authorized work and submit accurate records. This notice is a working draft and has not been legally reviewed; obtain legal approval before external onboarding.</p>
+      </section>}
 
       {tab === 'notif' && (
         <div className="space-y-3">
@@ -351,6 +387,7 @@ const App = () => {
             </button>
           </form>
           <p className="text-blue-300 text-xs text-center mt-4">Powered by BSTM Systems • Botswana</p>
+          <p className="mx-auto mt-3 max-w-sm text-center text-xs text-blue-200">Privacy: company records, evidence photos and signatures are stored in private company-scoped storage. Terms and privacy notice are drafts pending legal review. Sign in only with an account authorized by your company.</p>
         </div>
       </div>
     );
