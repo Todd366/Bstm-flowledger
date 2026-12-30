@@ -102,24 +102,48 @@ async function persistRows(table, rows, token) {
   });
 }
 
+async function uploadPhotoSet(photoSet, session, recordId) {
+  if (!photoSet || typeof photoSet !== 'object') return {};
+  const result = {};
+  for (const [kind, photo] of Object.entries(photoSet)) {
+    if (photo?.data?.startsWith('data:image/')) result[kind] = await uploadEvidence(photo,session,recordId,kind);
+    else result[kind] = photo;
+  }
+  return result;
+}
+
 export async function persistFlowLedgerCollection(key, value, session) {
   const company_id = session.companyId;
   const scoped = (value || []).map(row => ({...row,company_id}));
-  if (key === 'batches') return persistRows('fl_batches',scoped.map(fromBatch),session.accessToken);
+  if (key === 'batches') {
+    const rows = [];
+    for (const row of scoped) rows.push(fromBatch({...row,photos:await uploadPhotoSet(row.photos,session,row.id)}));
+    return persistRows('fl_batches',rows,session.accessToken);
+  }
   if (key === 'dispatches') {
     const batches = await request('/rest/v1/fl_batches?select=id&limit=1',session.accessToken);
     void batches;
-    return persistRows('fl_dispatches',scoped.map(fromDispatch),session.accessToken);
+    const rows = [];
+    for (const row of scoped) rows.push(fromDispatch({...row,photos:await uploadPhotoSet(row.photos,session,row.id)}));
+    return persistRows('fl_dispatches',rows,session.accessToken);
   }
   if (key === 'incidents') {
     const dispatches = await request('/rest/v1/fl_dispatches?select=id,batch_id',session.accessToken);
     const batchByDispatch = Object.fromEntries(dispatches.map(d=>[d.id,d.batch_id]));
-    return persistRows('fl_incidents',scoped.map(i=>fromIncident({...i,batchId:i.batchId || batchByDispatch[i.dispatchId]})),session.accessToken);
+    const rows = [];
+    for (const i of scoped) rows.push(fromIncident({...i,batchId:i.batchId || batchByDispatch[i.dispatchId],photos:await uploadPhotoSet(i.photos,session,i.id)}));
+    return persistRows('fl_incidents',rows,session.accessToken);
   }
   if (key === 'receipts') {
     const dispatches = await request('/rest/v1/fl_dispatches?select=id,batch_id',session.accessToken);
     const batchByDispatch = Object.fromEntries(dispatches.map(d=>[d.id,d.batch_id]));
-    return persistRows('fl_receipts',scoped.map(r=>fromReceipt({...r,batchId:r.batchId || batchByDispatch[r.dispatchId]})),session.accessToken);
+    const rows = [];
+    for (const r of scoped) {
+      const photos = await uploadPhotoSet(r.photos,session,r.id);
+      const signature = r.signature?.data ? await uploadEvidence(r.signature,session,r.id,'receiver-signature') : null;
+      rows.push(fromReceipt({...r,batchId:r.batchId || batchByDispatch[r.dispatchId],photos,signaturePath:signature?.path,signedBy:session.userId,signedAt:signature ? new Date().toISOString() : null}));
+    }
+    return persistRows('fl_receipts',rows,session.accessToken);
   }
 }
 
