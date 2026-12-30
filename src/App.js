@@ -21,13 +21,6 @@ const useStorage = () => {
     incidents: [],
     notifications: [],
     analytics: { transporterScores: {} },
-    users: [
-      { id: 1, name: 'John Keeper',   role: 'storekeeper', pin: '1111', trustScore: 98 },
-      { id: 2, name: 'Mary Dispatch', role: 'dispatcher',  pin: '2222', trustScore: 95 },
-      { id: 3, name: 'Peter Driver',  role: 'driver',      pin: '3333', trustScore: 92 },
-      { id: 4, name: 'Sarah Receiver',role: 'receiver',    pin: '4444', trustScore: 96 },
-      { id: 5, name: 'Owner Boss',    role: 'manager',     pin: '5555', trustScore: 100 }
-    ]
   });
 
   const save = (key, valueOrUpdater) => {
@@ -240,20 +233,75 @@ const ManagerView = ({ data }) => {
 const App = () => {
   const { data, save, addNotification, updateAnalytics } = useStorage();
   const [user, setUser] = useState(null);
-  const [pin, setPin] = useState('');
-  const [shake, setShake] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [accessToken, setAccessToken] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
 
-  const login = () => {
-    const u = data.users.find(x => x.pin === pin);
-    if (u) {
-      setUser(u);
-      setPin('');
-    } else {
-      setShake(true);
-      setTimeout(() => setShake(false), 500);
-      setPin('');
-      alert('Wrong PIN. Try again.');
+  const login = async () => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseKey) {
+      setAuthError('Authentication is not configured for this deployment.');
+      return;
     }
+    if (!email.trim() || !password) {
+      setAuthError('Enter your email and password.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: supabaseKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password })
+      });
+      const session = await signIn.json();
+      if (!signIn.ok || !session.access_token || !session.user?.id) {
+        throw new Error(session.msg || session.message || 'Email or password is incorrect.');
+      }
+      const profileResponse = await fetch(
+        `${supabaseUrl}/rest/v1/fl_profiles?select=id,company_id,name,role&id=eq.${encodeURIComponent(session.user.id)}&limit=1`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` } }
+      );
+      const profiles = await profileResponse.json();
+      if (!profileResponse.ok) throw new Error('Could not load your FlowLedger role.');
+      const profile = profiles[0];
+      const allowedRoles = ['storekeeper', 'dispatcher', 'driver', 'receiver', 'manager'];
+      if (!profile || !profile.company_id || !allowedRoles.includes(String(profile.role).toLowerCase())) {
+        await fetch(`${supabaseUrl}/auth/v1/logout`, {
+          method: 'POST',
+          headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` }
+        }).catch(() => {});
+        throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
+      }
+      setAccessToken(session.access_token);
+      setUser({ id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id });
+      setPassword('');
+    } catch (error) {
+      setAuthError(error.message || 'Sign-in failed. Try again.');
+      setPassword('');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    if (accessToken && supabaseUrl && supabaseKey) {
+      await fetch(`${supabaseUrl}/auth/v1/logout`, {
+        method: 'POST',
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` }
+      }).catch(() => {});
+    }
+    setAccessToken('');
+    setUser(null);
+    setEmail('');
+    setPassword('');
+    setAuthError('');
   };
 
   if (!user) {
@@ -266,60 +314,23 @@ const App = () => {
             </div>
             <h1 className="text-4xl font-bold text-white tracking-tight">FlowLedger</h1>
             <p className="text-blue-200 text-sm mt-1">Enterprise Custody Intelligence</p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-              <span className="text-green-300 text-xs font-semibold">LIVE SYSTEM</span>
-            </div>
           </div>
-
-          <div className={`bg-white rounded-3xl p-8 shadow-2xl transition-all ${shake ? 'scale-95' : 'scale-100'}`}>
-            <p className="text-gray-600 text-sm text-center mb-4 font-semibold">Enter your 4-digit PIN</p>
-            <input
-              type="password"
-              placeholder="••••"
-              maxLength="4"
-              className="w-full p-4 border-2 border-gray-200 rounded-xl text-center text-3xl tracking-widest font-bold mb-4 focus:border-blue-500 focus:outline-none"
-              value={pin}
-              onChange={e => setPin(e.target.value)}
-              onKeyPress={e => e.key === 'Enter' && login()}
-              autoFocus
-            />
-            <button
-              onClick={login}
-              className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white p-4 rounded-xl font-bold text-lg shadow-lg"
-            >
-              Login
+          <form className="bg-white rounded-3xl p-8 shadow-2xl" onSubmit={event => { event.preventDefault(); login(); }}>
+            <p className="text-gray-600 text-sm text-center mb-4 font-semibold">Sign in with your assigned account</p>
+            <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-email">Email</label>
+            <input id="flowledger-email" type="email" autoComplete="username" required
+              className="w-full p-4 border-2 border-gray-200 rounded-xl mb-3 focus:border-blue-500 focus:outline-none"
+              value={email} onChange={event => setEmail(event.target.value)} />
+            <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-password">Password</label>
+            <input id="flowledger-password" type="password" autoComplete="current-password" required
+              className="w-full p-4 border-2 border-gray-200 rounded-xl mb-4 focus:border-blue-500 focus:outline-none"
+              value={password} onChange={event => setPassword(event.target.value)} />
+            {authError && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">{authError}</p>}
+            <button type="submit" disabled={authBusy}
+              className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white p-4 rounded-xl font-bold text-lg shadow-lg disabled:opacity-60">
+              {authBusy ? 'Signing in…' : 'Sign in'}
             </button>
-
-            <div className="mt-6 border-t pt-4">
-              <p className="text-xs font-bold text-gray-500 mb-3 text-center uppercase tracking-wide">Tap to auto-fill PIN</p>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { role: 'Storekeeper', pin: '1111', color: 'text-blue-600' },
-                  { role: 'Dispatcher',  pin: '2222', color: 'text-purple-600' },
-                  { role: 'Driver',      pin: '3333', color: 'text-green-600' },
-                  { role: 'Receiver',    pin: '4444', color: 'text-orange-600' },
-                ].map(r => (
-                  <button
-                    key={r.pin}
-                    onClick={() => setPin(r.pin)}
-                    className="bg-gray-50 border p-2 rounded-lg text-left hover:bg-gray-100 transition-colors"
-                  >
-                    <p className={`text-xs font-bold ${r.color}`}>{r.role}</p>
-                    <p className="text-xs text-gray-400 font-mono">PIN: {r.pin}</p>
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() => setPin('5555')}
-                className="w-full mt-2 bg-gradient-to-r from-yellow-400 to-orange-400 p-3 rounded-lg text-left hover:opacity-90 transition-opacity"
-              >
-                <p className="text-sm font-bold text-gray-800">👑 Manager — Full Access</p>
-                <p className="text-xs text-gray-700 font-mono">PIN: 5555</p>
-              </button>
-            </div>
-          </div>
-
+          </form>
           <p className="text-blue-300 text-xs text-center mt-4">Powered by BSTM Systems • Botswana</p>
         </div>
       </div>
@@ -354,7 +365,7 @@ const App = () => {
               onClick={() => {}}
             />
             <button
-              onClick={() => setUser(null)}
+              onClick={logout}
               className="p-2 bg-white bg-opacity-20 rounded-lg hover:bg-opacity-30 transition-all"
             >
               <LogOut className="w-5 h-5" />
