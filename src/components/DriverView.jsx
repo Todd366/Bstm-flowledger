@@ -7,7 +7,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   const [sel, setSel] = useState(null);
   const [photo, setPhoto] = useState(null);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!photo) {
       alert('Vehicle photo required');
       return;
@@ -18,7 +18,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
       departurePhoto: photo,
       departedAt: new Date().toISOString()
     };
-    save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d));
+    try { await save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d)); } catch (error) { alert(error.message || 'Departure could not be saved.'); return; }
     addNotification('Departure Confirmed', `${sel.productName} now in transit`, 'info');
     alert('✅ Departure confirmed');
     setSel(null);
