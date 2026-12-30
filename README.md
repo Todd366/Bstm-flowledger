@@ -70,18 +70,9 @@ npm run build
 
 ## 🔐 Access Credentials
 
-### Demo Users (For Testing)
-| Role | Name | PIN | Features |
-|------|------|-----|----------|
-| Storekeeper | John Keeper | 1111 | Create batches, prepare dispatch |
-| Dispatcher | Mary Dispatch | 2222 | Approve dispatch, assign transporter |
-| Driver | Peter Driver | 3333 | Confirm departure |
-| Receiver | Sarah Receiver | 4444 | Complete receipt |
-| Manager | Owner Boss | 5555 | Full analytics, reports |
+### Authentication
 
-### Admin Access (Email Gate)
-- **Email**: bstm366@gmail.com
-- **Secret Key**: flowledger-omega-2026-myrah-78355551
+FlowLedger uses Supabase Auth email/password sign-in. Access requires an active company role in `public.fl_profiles`. Demo PINs and client-side master-key access are disabled.
 
 ## 📁 Project Structure
 
