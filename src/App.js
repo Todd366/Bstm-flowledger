@@ -16,6 +16,23 @@ import ReceiverView from './components/ReceiverView';
 
 // ─── Storage Hook ───────────────────────────────────────────────────────────
 
+const calculateTransporterScores = (dispatches, incidents) => {
+  const scores = {};
+  dispatches.forEach(dispatch => {
+    if (!dispatch.transporter) return;
+    if (!scores[dispatch.transporter]) scores[dispatch.transporter] = { total: 0, incidents: 0 };
+    scores[dispatch.transporter].total += 1;
+  });
+  incidents.forEach(incident => {
+    const dispatch = dispatches.find(item => item.id === incident.dispatchId);
+    if (dispatch?.transporter && scores[dispatch.transporter]) scores[dispatch.transporter].incidents += 1;
+  });
+  Object.values(scores).forEach(score => {
+    score.trustScore = score.total ? Math.round(((score.total - score.incidents) / score.total) * 100) : 100;
+  });
+  return scores;
+};
+
 const useStorage = () => {
   const [data, setData] = useState({
     batches: [], dispatches: [], receipts: [], incidents: [], drivers: [], notifications: [],
@@ -32,7 +49,7 @@ const useStorage = () => {
     setStorageError('');
     try {
       const loaded = await loadCompanyData({ token });
-      setData(prev => ({ ...loaded, notifications: [], analytics: prev.analytics || { transporterScores: {} } }));
+      setData({ ...loaded, notifications: [], analytics: { transporterScores: calculateTransporterScores(loaded.dispatches, loaded.incidents) } });
       setSession(token);
       setSessionUser(signedInUser);
     } catch (error) {
@@ -100,20 +117,7 @@ const useStorage = () => {
 
   const updateAnalytics = (dispatchesOverride) => {
     const dispatches = dispatchesOverride || data.dispatches;
-    const scores = {};
-    dispatches.forEach(d => {
-      if (d.transporter) {
-        if (!scores[d.transporter]) scores[d.transporter] = { total: 0, incidents: 0 };
-        scores[d.transporter].total++;
-      }
-    });
-    data.incidents.forEach(inc => {
-      const d = dispatches.find(x => x.id === inc.dispatchId);
-      if (d?.transporter && scores[d.transporter]) scores[d.transporter].incidents++;
-    });
-    Object.keys(scores).forEach(t => {
-      scores[t].trustScore = scores[t].total > 0 ? Math.round(((scores[t].total - scores[t].incidents) / scores[t].total) * 100) : 100;
-    });
+    const scores = calculateTransporterScores(dispatches, data.incidents);
     setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
