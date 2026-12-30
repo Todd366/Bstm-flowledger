@@ -123,18 +123,31 @@ async function resolvePhotoSet(photos, token) {
   return resolved;
 }
 
+export async function reportClientError({ token, user, error, componentStack }) {
+  if (!token || !user?.companyId) return;
+  await api('/rest/v1/fl_app_errors', token, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      company_id: user.companyId, user_id: user.id, role: user.role,
+      message: String(error?.message || error || 'Unknown UI error').slice(0, 2000),
+      component_stack: String(componentStack || '').slice(0, 8000)
+    })
+  });
+}
+
 export async function revokeSession(token) {
   if (!token) return;
   await api('/auth/v1/logout', token, { method: 'POST' });
 }
 
-export async function loadCompanyData({ token }) {
+export async function loadCompanyData({ token, user }) {
   const tables = ['fl_batches','fl_dispatches','fl_receipts','fl_incidents'];
   const results = await Promise.all(tables.map(table =>
     api(`/rest/v1/${table}?select=*`, token)
   ));
   const [batches, dispatches, receipts, incidents] = results;
   const drivers = await api('/rest/v1/fl_profiles?select=id,name,role&role=eq.driver&order=name.asc', token);
+  const appErrors = user?.role === 'manager' ? await api('/rest/v1/fl_app_errors?select=*&order=occurred_at.desc&limit=25', token) : [];
   const [resolvedBatches, resolvedDispatches, resolvedReceipts, resolvedIncidents] = await Promise.all([
     Promise.all(batches.map(async row => ({ ...row, intake_photos: await resolvePhotoSet(row.intake_photos, token) }))),
     Promise.all(dispatches.map(async row => ({ ...row, photos: await resolvePhotoSet(row.photos, token) }))),
@@ -172,6 +185,7 @@ export async function loadCompanyData({ token }) {
       reportedBy: row.reported_by, reportedAt: row.reported_at, photos: row.photos || {}
     })),
     drivers: drivers || [],
+    appErrors: appErrors || [],
     notifications: [],
     analytics: { transporterScores: {} }
   };
