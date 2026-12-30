@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadCompanyData, persistCollection, persistReceiptWorkflow } from './utils/flowledgerApi';
-import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
-
-import PhotoCapture from './components/PhotoCapture';
+import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
 import NotificationBell from './components/NotificationBell';
