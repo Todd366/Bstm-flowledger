@@ -153,14 +153,16 @@ export async function uploadEvidence(photo, session, recordId, kind) {
   const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
   const digest = await crypto.subtle.digest('SHA-256',bytes);
   const sha256 = Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
-  const path = `${session.companyId}/${recordId}/${kind}-${photo.id || Date.now()}.jpg`;
+  const evidenceId = photo.id || Date.now();
+  const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${session.companyId}/${recordId}/${kind}-${evidenceId}.${extension}`;
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
     method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${session.accessToken}`,'Content-Type':mime,'x-upsert':'true'},body:bytes
   });
   if (!response.ok) throw new Error('Evidence upload failed. The record was not marked as saved.');
   await request('/rest/v1/fl_photos?on_conflict=id',session.accessToken,{
     method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},
-    body:JSON.stringify({id:`PHO-${recordId}-${kind}-${photo.id || Date.now()}`,company_id:session.companyId,batch_id:null,kind,sha256,bytes:bytes.length,taken_at:photo.timestamp || new Date().toISOString(),taken_by:session.userId,path})
+    body:JSON.stringify({id:`PHO-${recordId}-${kind}-${evidenceId}`,company_id:session.companyId,batch_id:null,kind,sha256,bytes:bytes.length,taken_at:photo.timestamp || new Date().toISOString(),taken_by:session.userId,path})
   });
   return {path,sha256,bytes:bytes.length};
 }
