@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { loadFlowLedger, persistFlowLedgerCollection } from './utils/flowledgerApi';
 import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
 
@@ -110,6 +112,27 @@ const useStorage = () => {
 };
 // ─── Manager View ────────────────────────────────────────────────────────────
 
+const exportBatchTimeline = (batch, dispatches, receipts, incidents) => {
+  const pdf = new jsPDF();
+  pdf.setFontSize(18);
+  pdf.text('FlowLedger Custody Timeline',14,18);
+  pdf.setFontSize(10);
+  pdf.text(`Batch: ${batch.id}`,14,27);
+  pdf.text(`Product: ${batch.productName}`,14,33);
+  pdf.text(`Supplier: ${batch.supplier || '—'}`,14,39);
+  pdf.text(`Quantity: ${batch.quantity} | Created: ${new Date(batch.createdAt).toLocaleString()}`,14,45);
+  const rows=[];
+  dispatches.forEach(d=>{
+    rows.push(['Dispatch prepared',new Date(d.preparedAt).toLocaleString(),d.preparedBy || '—',`${d.quantity} units`]);
+    if(d.approvedAt) rows.push(['Approved',new Date(d.approvedAt).toLocaleString(),d.approvedBy || '—',`${d.transporter || ''} / ${d.driver || ''}`]);
+    if(d.departedAt) rows.push(['Departed',new Date(d.departedAt).toLocaleString(),d.departedBy || d.driver || '—',d.vehicle || '—']);
+    receipts.filter(r=>r.dispatchId===d.id).forEach(r=>rows.push(['Received',new Date(r.receivedAt).toLocaleString(),r.receivedBy || '—',`${r.quantityReceived} units / ${r.condition}`]));
+    incidents.filter(i=>i.dispatchId===d.id).forEach(i=>rows.push(['Incident: '+i.type,new Date(i.reportedAt).toLocaleString(),i.reportedBy || '—',i.reason || 'Discrepancy']));
+  });
+  autoTable(pdf,{startY:53,head:[['Event','Date','Actor','Details']],body:rows.length?rows:[['No dispatch events','','','']],styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[11,31,58]}});
+  pdf.save(`FlowLedger-${batch.id}-timeline.pdf`);
+};
+
 const ManagerView = ({ data }) => {
   const [tab, setTab] = useState('analytics');
   const [selBatch, setSelBatch] = useState(null);
@@ -169,7 +192,7 @@ const ManagerView = ({ data }) => {
           ))}
         </div>
         <button
-          onClick={() => alert('PDF export: install jsPDF and uncomment generatePDF()')}
+          onClick={() => exportBatchTimeline(batch, dispatches, receipts, incidents)}
           className="w-full bg-blue-600 text-white p-3 rounded-lg flex items-center justify-center gap-2"
         >
           <Download className="w-5 h-5" />
