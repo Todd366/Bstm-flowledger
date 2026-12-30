@@ -19,13 +19,14 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
     const dispatch = data.dispatches.find(d => d.id === sel);
     const mismatch = parseInt(form.qty) !== dispatch.quantity;
     const damaged = form.cond === 'damaged';
+    let incident = null;
 
     if (mismatch || damaged) {
       if (!photos.damage) {
         alert('Damage/discrepancy photo required');
         return;
       }
-      const incident = {
+      incident = {
         id: `INC-${Date.now()}`,
         dispatchId: dispatch.id,
         type: damaged ? 'damage' : 'mismatch',
