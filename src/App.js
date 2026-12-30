@@ -46,9 +46,11 @@ const useStorage = () => {
     try {
       if (key !== 'notifications' && key !== 'analytics') {
         if (!session) throw new Error('Your server session has expired. Sign in again.');
-        await persistCollection(key, value, { token: session, user: window.__flowledgerUser, previousRecords: data[key] || [] });
+        const savedValue = await persistCollection(key, value, { token: session, user: window.__flowledgerUser, previousRecords: data[key] || [] });
+        setData(prev => ({ ...prev, [key]: savedValue || value }));
+      } else {
+        setData(prev => ({ ...prev, [key]: value }));
       }
-      setData(prev => ({ ...prev, [key]: value }));
       return true;
     } catch (error) {
       setStorageError(error.message || 'Save failed. Your changes were not confirmed.');
