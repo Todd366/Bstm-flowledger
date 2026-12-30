@@ -26,10 +26,9 @@ const DriverView = ({ data, save, user, addNotification }) => {
   };
 
   const mine = data.dispatches.filter(d =>
-    d.status === 'approved' && d.driver === user.name
+    d.status === 'approved' && d.driverId === user.id
   );
-  const allApproved = data.dispatches.filter(d => d.status === 'approved');
-  const displayList = mine.length > 0 ? mine : allApproved;
+  const displayList = mine;
 
   if (sel) {
     return (
