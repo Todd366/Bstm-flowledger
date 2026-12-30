@@ -20,11 +20,13 @@ const useStorage = () => {
   const [syncError,setSyncError] = useState('');
   const dataRef = React.useRef(data);
   const pendingRef = React.useRef(0);
+  const syncErrorRef = React.useRef(false);
   const sessionRef = React.useRef(null);
 
   const connect = async session => {
     sessionRef.current = session;
     setSyncState('loading');
+    syncErrorRef.current = false;
     setSyncError('');
     try {
       const remote = await loadFlowLedger(session.accessToken);
@@ -34,6 +36,7 @@ const useStorage = () => {
       return true;
     } catch (error) {
       sessionRef.current = null;
+      syncErrorRef.current = true;
       setSyncState('error');
       setSyncError(error.message || 'Could not load company records.');
       throw error;
@@ -55,19 +58,24 @@ const useStorage = () => {
       setSyncError('Not connected to the company database. Sign in again before saving.');
       return false;
     }
+    if (pendingRef.current === 0) { syncErrorRef.current = false; setSyncError(''); }
     pendingRef.current += 1;
     setSyncState('saving');
-    setSyncError('');
     try {
       if (changedRows.length) await persistFlowLedgerCollection(key,changedRows,session);
       return true;
     } catch(error) {
-      setSyncError(error.message || 'Server save failed. The record may not be saved remotely.');
+      syncErrorRef.current = true;
+      if (dataRef.current[key] === nextValue) {
+        dataRef.current = {...dataRef.current,[key]:previousRows};
+        setData(dataRef.current);
+      }
+      setSyncError(error.message || 'Server save failed. The record was not saved remotely.');
       setSyncState('error');
       return false;
     } finally {
       pendingRef.current = Math.max(0,pendingRef.current - 1);
-      if (pendingRef.current === 0 && !syncError) setSyncState('synced');
+      if (pendingRef.current === 0 && !syncErrorRef.current) setSyncState('synced');
     }
   };
 
@@ -95,7 +103,7 @@ const useStorage = () => {
     setData(prev=>({...prev,analytics:{...prev.analytics,transporterScores:scores}}));
   };
 
-  const disconnect=()=>{sessionRef.current=null;const empty={batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}};dataRef.current=empty;setData(empty);setSyncState('offline');setSyncError('');};
+  const disconnect=()=>{sessionRef.current=null;const empty={batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}};dataRef.current=empty;setData(empty);setSyncState('offline');syncErrorRef.current=false;setSyncError('');};
   return {data,save,addNotification,updateAnalytics,connect,disconnect,syncState,syncError};
 };
 // ─── Manager View ────────────────────────────────────────────────────────────
