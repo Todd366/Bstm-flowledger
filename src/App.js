@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadCompanyData, persistCollection } from './utils/flowledgerApi';
+import { loadCompanyData, persistCollection, persistReceiptWorkflow } from './utils/flowledgerApi';
 import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
 
 import PhotoCapture from './components/PhotoCapture';
@@ -62,6 +62,22 @@ const useStorage = () => {
     }
   };
 
+  const completeReceipt = async ({ receipt, incident }) => {
+    if (!session) throw new Error('Your server session has expired. Sign in again.');
+    setSaving(true); setStorageError('');
+    try {
+      const saved = await persistReceiptWorkflow({ receipt, incident, token: session, user: window.__flowledgerUser });
+      setData(prev => ({
+        ...prev,
+        receipts: [...prev.receipts, saved.receipt],
+        incidents: saved.incident ? [...prev.incidents, saved.incident] : prev.incidents,
+        dispatches: prev.dispatches.map(d => d.id === receipt.dispatchId ? { ...d, status:'completed', custody:'receiver', receivedAt:receipt.receivedAt, receivedBy:receipt.receivedBy, receivedQty:receipt.quantityReceived } : d)
+      }));
+      return saved;
+    } catch (error) { setStorageError(error.message || 'Receipt completion failed.'); throw error; }
+    finally { setSaving(false); }
+  };
+
   const addNotification = (type, message, severity = 'info') => {
     const n = { id: Date.now(), type, message, severity, timestamp: new Date().toISOString(), read: false };
     setData(prev => ({ ...prev, notifications: [n, ...(prev.notifications || [])].slice(0, 50) }));
@@ -86,7 +102,7 @@ const useStorage = () => {
     setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  return { data, save, addNotification, updateAnalytics, load, storageError, loadingData, saving };
+  return { data, save, addNotification, updateAnalytics, load, completeReceipt, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
@@ -282,7 +298,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics, load, storageError, loadingData, saving } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, completeReceipt, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -401,7 +417,7 @@ const App = () => {
     manager:     'from-yellow-500 to-orange-500'
   };
 
-  const sharedProps = { data, save, user, addNotification };
+  const sharedProps = { data, save, user, addNotification, completeReceipt };
 
   return (
     <div className="min-h-screen bg-gray-50">
