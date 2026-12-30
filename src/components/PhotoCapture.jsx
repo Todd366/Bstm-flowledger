@@ -81,7 +81,8 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     setIsReady(false);
     onCapture(photo);
 
-    stopCamera();  };
+    stopCamera();
+  };
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -158,7 +159,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
 
           <button
             onClick={handleButtonClick}
-            disabled={isStarting || !!error}
+            disabled={isStarting}
             className="w-full bg-blue-600 hover:bg-blue-700 text-white p-3 rounded font-semibold transition-colors disabled:opacity-50"
           >
             <Camera className="inline mr-2" size={18} />
