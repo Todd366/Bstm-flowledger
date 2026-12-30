@@ -58,10 +58,14 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       preparedAt: new Date().toISOString(),
       status: 'pending_approval'
     };
-    const dispatchSaved = await save('dispatches', [...data.dispatches, dispatch]);
-    if (!dispatchSaved) { alert('Dispatch was not saved. Check the sync message and retry.'); return; }
     const batchSaved = await save('batches', data.batches.map(b => b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b));
-    if (!batchSaved) { alert('Dispatch was saved, but the batch status update failed. Do not create another dispatch; contact the manager.'); return; }
+    if (!batchSaved) { alert('Batch status was not updated. Dispatch was not created.'); return; }
+    const dispatchSaved = await save('dispatches', [...data.dispatches, dispatch]);
+    if (!dispatchSaved) {
+      const restored = await save('batches', data.batches);
+      alert(restored ? 'Dispatch was not saved; the batch was restored to storage.' : 'Dispatch was not saved and the batch could not be restored. Contact the manager before continuing.');
+      return;
+    }
     addNotification('Dispatch Prepared', `${batch.productName} ready for approval`, 'info');
     alert('✅ Dispatch prepared');
     setView('home');
