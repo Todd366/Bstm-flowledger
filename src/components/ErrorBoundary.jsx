@@ -12,6 +12,7 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('FlowLedger UI error', { error, componentStack: info.componentStack, errorId: this.state.errorId });
+    this.props.onError?.(error, info.componentStack);
   }
 
   render() {
