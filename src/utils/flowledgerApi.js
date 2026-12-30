@@ -124,6 +124,36 @@ export async function persistSignature(dataUrl, context) {
   return stored.path;
 }
 
+export async function persistReceiptWorkflow({ receipt, incident, token, user }) {
+  const context = { token, companyId: user.companyId, user, batchId: receipt.batchId };
+  const receiptPhotos = await storePhotoSet(receipt.photos || {}, { ...context, recordId: receipt.id });
+  const signaturePath = await persistSignature(receipt.signatureData, { ...context, recordId: receipt.id });
+  let incidentPhotos = null;
+  if (incident) incidentPhotos = await storePhotoSet(incident.photos || {}, { ...context, recordId: incident.id });
+  const receiptPayload = {
+    id: receipt.id, batch_id: receipt.batchId, dispatch_id: receipt.dispatchId,
+    quantity_received: receipt.quantityReceived, condition: receipt.condition,
+    received_by: receipt.receivedBy, received_at: receipt.receivedAt,
+    has_incident: Boolean(receipt.hasIncident), signature_path: signaturePath,
+    signed_at: receipt.receivedAt, photos: receiptPhotos
+  };
+  const incidentPayload = incident ? {
+    id: incident.id, batch_id: incident.batchId, dispatch_id: incident.dispatchId,
+    type: incident.type, qty_expected: incident.quantityExpected, qty_received: incident.quantityReceived,
+    condition: incident.condition, reason: incident.reason || null,
+    custody_at_incident: incident.custodyAtIncident || null,
+    reported_by: incident.reportedBy, reported_at: incident.reportedAt, photos: incidentPhotos
+  } : null;
+  await api('/rest/v1/rpc/fl_complete_receipt', token, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_receipt: receiptPayload, p_incident: incidentPayload })
+  });
+  const savedReceipt = { ...receipt, photos: receiptPhotos, signaturePath };
+  delete savedReceipt.signatureData;
+  const savedIncident = incident ? { ...incident, photos: incidentPhotos } : null;
+  return { receipt: savedReceipt, incident: savedIncident };
+}
+
 export async function persistCollection(key, records, { token, user, previousRecords = [] }) {
   const savedRecords = records.map(record => ({ ...record, photos: record.photos ? { ...record.photos } : record.photos }));
   const companyId = user.companyId;
