@@ -9,10 +9,10 @@ const LiveMap = ({ dispatches }) => {
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-lg font-bold flex items-center gap-2">
           <Map className="w-5 h-5 text-blue-600" />
-          Live Tracking
+          In-Transit Shipments
         </h3>
         <span className="bg-green-600 text-white text-xs px-3 py-1 rounded-full font-medium animate-pulse">
-          {inTransit.length} Active
+          {inTransit.length} In Transit
         </span>
       </div>
 
@@ -43,17 +43,9 @@ const LiveMap = ({ dispatches }) => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs text-gray-600">
-                  <span>Progress</span>
-                  <span>{40 + (i * 15)}%</span>
-                </div>
-                <div className="bg-gray-200 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-blue-500 to-blue-700 h-full rounded-full transition-all duration-500"
-                    style={{ width: `${40 + (i * 15)}%` }}
-                  />
-                </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs">
+                <div><p className="text-gray-500">Departed</p><p className="font-medium text-gray-800">{d.departedAt ? new Date(d.departedAt).toLocaleString() : 'Not recorded'}</p></div>
+                <div><p className="text-gray-500">Expected delivery</p><p className="font-medium text-gray-800">{d.expectedDelivery ? new Date(d.expectedDelivery).toLocaleString() : 'Not set'}</p></div>
               </div>
             </div>
           ))}
