@@ -98,7 +98,11 @@ const useStorage = () => {
     });
     data.incidents.forEach(inc=>{
       const d=dispatches.find(x=>x.id===inc.dispatchId);
-      if(d?.transporter&&scores[d.transporter]) scores[d.transporter].incidents++;
+      if(d?.transporter&&scores[d.transporter]) {
+        scores[d.transporter].incidents++;
+        const batch=data.batches.find(b=>b.id===d.batchId);
+        scores[d.transporter].lossValue += Math.max(0,((inc.quantityExpected||0)-(inc.quantityReceived||0))*(batch?.unitCost||0));
+      }
     });
     Object.keys(scores).forEach(t=>{
       scores[t].trustScore=scores[t].total?Math.round(((scores[t].total-scores[t].incidents)/scores[t].total)*100):100;
@@ -213,7 +217,7 @@ const ManagerView = ({ data }) => {
       <h2 className="text-2xl font-bold">Manager Dashboard</h2>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {[['analytics','Analytics'], ['map','Shipments'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
+        {[['analytics','Analytics'], ['map','Shipment Monitor'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
@@ -229,7 +233,7 @@ const ManagerView = ({ data }) => {
           <AnalyticsDashboard data={data} />
           {loss > 0 && (
             <div className="bg-red-100 border-2 border-red-400 p-4 rounded-lg">
-              <p className="font-bold text-red-800">🚨 Documented Loss</p>
+              <p className="font-bold text-red-800">🚨 Documented Quantity Variance</p>
               <p className="text-3xl font-bold text-red-600">P {loss.toFixed(2)}</p>
             </div>
           )}
