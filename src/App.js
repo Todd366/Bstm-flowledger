@@ -18,6 +18,8 @@ const useStorage = () => {
   const [data,setData] = useState({batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}});
   const [syncState,setSyncState] = useState('offline');
   const [syncError,setSyncError] = useState('');
+  const dataRef = React.useRef(data);
+  const pendingRef = React.useRef(0);
   const sessionRef = React.useRef(null);
 
   const connect = async session => {
@@ -26,6 +28,7 @@ const useStorage = () => {
     setSyncError('');
     try {
       const remote = await loadFlowLedger(session.accessToken);
+      dataRef.current = remote;
       setData(remote);
       setSyncState('synced');
       return true;
@@ -37,29 +40,32 @@ const useStorage = () => {
     }
   };
 
-  const save = (key,valueOrUpdater) => {
-    let nextValue;
-    setData(prev => {
-      nextValue = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev[key]) : valueOrUpdater;
-      return {...prev,[key]:nextValue};
-    });
-    if (['batches','dispatches','incidents','receipts'].includes(key)) {
-      const session = sessionRef.current;
-      if (!session) {
-        setSyncState('error');
-        setSyncError('Not connected to the company database. Sign in again before saving.');
-        return false;
-      }
-      setSyncState('saving');
-      setSyncError('');
-      Promise.resolve().then(() => persistFlowLedgerCollection(key,nextValue,session))
-        .then(() => setSyncState('synced'))
-        .catch(error => {
-          setSyncState('error');
-          setSyncError(error.message || 'Server save failed. The record may not be saved remotely.');
-        });
+  const save = async (key,valueOrUpdater) => {
+    const nextValue = typeof valueOrUpdater === 'function' ? valueOrUpdater(dataRef.current[key]) : valueOrUpdater;
+    const updated = {...dataRef.current,[key]:nextValue};
+    dataRef.current = updated;
+    setData(updated);
+    if (!['batches','dispatches','incidents','receipts'].includes(key)) return true;
+    const session = sessionRef.current;
+    if (!session) {
+      setSyncState('error');
+      setSyncError('Not connected to the company database. Sign in again before saving.');
+      return false;
     }
-    return true;
+    pendingRef.current += 1;
+    setSyncState('saving');
+    setSyncError('');
+    try {
+      await persistFlowLedgerCollection(key,nextValue,session);
+      return true;
+    } catch(error) {
+      setSyncError(error.message || 'Server save failed. The record may not be saved remotely.');
+      setSyncState('error');
+      return false;
+    } finally {
+      pendingRef.current = Math.max(0,pendingRef.current - 1);
+      if (pendingRef.current === 0 && !syncError) setSyncState('synced');
+    }
   };
 
   const addNotification = (type,message,severity='info') => {
@@ -86,7 +92,7 @@ const useStorage = () => {
     setData(prev=>({...prev,analytics:{...prev.analytics,transporterScores:scores}}));
   };
 
-  const disconnect=()=>{sessionRef.current=null;setData({batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}});setSyncState('offline');setSyncError('');};
+  const disconnect=()=>{sessionRef.current=null;const empty={batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}};dataRef.current=empty;setData(empty);setSyncState('offline');setSyncError('');};
   return {data,save,addNotification,updateAnalytics,connect,disconnect,syncState,syncError};
 };
 // ─── Manager View ────────────────────────────────────────────────────────────
