@@ -81,6 +81,7 @@ export async function loadCompanyData({ token }) {
     api(`/rest/v1/${table}?select=*`, token)
   ));
   const [batches, dispatches, receipts, incidents] = results;
+  const drivers = await api('/rest/v1/fl_profiles?select=id,name,role&role=eq.driver&order=name.asc', token);
   const batchMap = new Map(batches.map(row => [row.id, row]));
   return {
     batches: batches.map(row => ({
@@ -94,7 +95,7 @@ export async function loadCompanyData({ token }) {
         id: row.id, batchId: row.batch_id, productName: batch?.product || 'Unknown product',
         quantity: row.quantity, status: row.status, custody: row.custody,
         preparedBy: row.prepared_by, preparedAt: row.prepared_at, approvedBy: row.approved_by,
-        approvedAt: row.approved_at, transporter: row.transporter, driver: row.driver,
+        approvedAt: row.approved_at, transporter: row.transporter, driver: row.driver, driverId: row.driver_id,
         vehicle: row.vehicle, expectedDelivery: row.expected_at, departedAt: row.departed_at,
         departedBy: row.departed_by, receivedAt: row.received_at, receivedBy: row.received_by,
         receivedQty: row.received_qty, photos: row.photos || {}, signaturePath: row.signature_path
@@ -111,6 +112,7 @@ export async function loadCompanyData({ token }) {
       condition: row.condition, reason: row.reason, custodyAtIncident: row.custody_at_incident,
       reportedBy: row.reported_by, reportedAt: row.reported_at, photos: row.photos || {}
     })),
+    drivers: drivers || [],
     notifications: [],
     analytics: { transporterScores: {} }
   };
@@ -121,7 +123,7 @@ export async function persistSignature(dataUrl, context) {
   return stored.path;
 }
 
-export async function persistCollection(key, records, { token, user }) {
+export async function persistCollection(key, records, { token, user, previousRecords = [] }) {
   const companyId = user.companyId;
   if (!companyId) throw new Error('Your account has no company assignment.');
   if (key === 'batches') {
@@ -141,22 +143,51 @@ export async function persistCollection(key, records, { token, user }) {
     return;
   }
   if (key === 'dispatches') {
-    const rows = [];
+    const previous = new Map((previousRecords || []).map(item => [item.id, item]));
     for (const item of records) {
-      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId: item.id, user, batchId: item.batchId });
-      const extraPhotos = item.departurePhoto ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId: item.id, user, batchId: item.batchId }) : {};
-      rows.push({
+      const old = previous.get(item.id);
+      const photos = old
+        ? (item.photos || {})
+        : await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      const departurePhotos = item.departurePhoto && item.departurePhoto.data
+        ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId:item.id, user, batchId:item.batchId })
+        : {};
+      const row = {
         id:item.id, company_id:companyId, batch_id:item.batchId, quantity:Number(item.quantity),
-        status:item.status, custody:item.custody || null, prepared_by:item.preparedBy || null,
+        status:item.status, custody:item.custody || 'company', prepared_by:item.preparedBy || null,
         prepared_at:item.preparedAt || null, approved_by:item.approvedBy || null, approved_at:item.approvedAt || null,
-        transporter:item.transporter || null, driver:item.driver || null, vehicle:item.vehicle || null,
-        expected_at:item.expectedDelivery || null, departed_at:item.departedAt || null,
-        departed_by:item.departedBy || user.name, photos:{...photos,...extraPhotos}, updated_at:new Date().toISOString()
-      });
+        transporter:item.transporter || null, driver:item.driver || null, driver_id:item.driverId || null,
+        vehicle:item.vehicle || null, expected_at:item.expectedDelivery || null, departed_at:item.departedAt || null,
+        departed_by:item.departedBy || (item.departedAt ? user.name : null),
+        photos:{...photos,...departurePhotos}, updated_at:new Date().toISOString()
+      };
+      if (!old) {
+        await api('/rest/v1/fl_dispatches', token, {
+          method:'POST', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(row)
+        });
+      } else {
+        const changed = Object.keys(item).some(k => JSON.stringify(item[k]) !== JSON.stringify(old[k]));
+        if (!changed) continue;
+        const patch = {};
+        if (user.role === 'dispatcher' || user.role === 'manager') {
+          ['status','custody','approved_by','approved_at','transporter','driver','driver_id','vehicle','expected_at','updated_at'].forEach(k => patch[k] = row[k]);
+        } else if (user.role === 'driver') {
+          ['status','custody','departed_at','departed_by','photos','updated_at'].forEach(k => patch[k] = row[k]);
+        } else if (user.role === 'receiver') {
+          ['status','custody','received_at','received_by','received_qty','updated_at'].forEach(k => patch[k] = row[k]);
+        } else {
+          throw new Error('Your role cannot change dispatch status.');
+        }
+        if (item.status === 'completed') {
+          patch.received_at = item.receivedAt || new Date().toISOString();
+          patch.received_by = item.receivedBy || user.name;
+          patch.received_qty = item.receivedQty || item.quantityReceived || null;
+        }
+        await api(`/rest/v1/fl_dispatches?id=eq.${encodeURIComponent(item.id)}`, token, {
+          method:'PATCH', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(patch)
+        });
+      }
     }
-    if (rows.length) await api('/rest/v1/fl_dispatches?on_conflict=id', token, {
-      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
-    });
     return;
   }
   if (key === 'receipts') {
@@ -171,8 +202,10 @@ export async function persistCollection(key, records, { token, user }) {
         signed_by:signaturePath ? user.id : null, signed_at:signaturePath ? item.receivedAt : null, photos
       });
     }
-    if (rows.length) await api('/rest/v1/fl_receipts?on_conflict=id', token, {
-      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
+    const previousIds = new Set((previousRecords || []).map(item => item.id));
+    const inserts = rows.filter(row => !previousIds.has(row.id));
+    if (inserts.length) await api('/rest/v1/fl_receipts', token, {
+      method:'POST', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(inserts)
     });
     return;
   }
@@ -188,8 +221,10 @@ export async function persistCollection(key, records, { token, user }) {
         photos, updated_at:new Date().toISOString()
       });
     }
-    if (rows.length) await api('/rest/v1/fl_incidents?on_conflict=id', token, {
-      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
+    const previousIds = new Set((previousRecords || []).map(item => item.id));
+    const inserts = rows.filter(row => !previousIds.has(row.id));
+    if (inserts.length) await api('/rest/v1/fl_incidents', token, {
+      method:'POST', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(inserts)
     });
     return;
   }
