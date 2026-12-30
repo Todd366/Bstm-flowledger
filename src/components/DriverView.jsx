@@ -27,7 +27,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   };
 
   const mine = data.dispatches.filter(d =>
-    d.status === 'approved' && d.driver === user.name
+    d.status === 'approved' && d.driverUserId === user.id
   );
   const displayList = mine;
 
