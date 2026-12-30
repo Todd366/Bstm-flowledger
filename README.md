@@ -7,20 +7,20 @@ Status: [PROTOTYPE] — build verified; end-to-end cross-device operation not ye
 ## 🚀 Features
 
 ### Core Functionality
-- ✅ **Photo Capture System** - Real camera integration with image compression
-- ✅ **Live Tracking Map** - Real-time dispatch monitoring
+- ✅ **Photo Capture System** - Real camera capture for custody evidence
+- ✅ **Shipment Monitor** - In-transit status, departure time and ETA (no GPS tracking)
 - ✅ **Analytics Dashboard** - Performance metrics, KPIs, and transporter scoring
 - ✅ **Incident Tracking** - Damage, loss, and mismatch reporting
 - ✅ **Multi-Role Access** - Storekeeper, Dispatcher, Driver, Receiver, Manager
 
 ### Enterprise Features
-- ✅ **Subscription Tiers** - Startup, Professional, Enterprise plans
+- ✅ **Subscription Configuration** - Tier definitions only; billing is not connected
 - ✅ **Error Boundaries** - Graceful error handling
 - ✅ **Input Validation** - Security-first data validation
 - ✅ **Supabase Auth** - Email/password sessions with company profiles
 - ✅ **Error Logging** - Comprehensive debugging tools
-- ✅ **Auto-Logout** - Session management
-- ✅ **Notification System** - Real-time alerts
+- ✅ **Explicit Sign-out** - Supabase session logout
+- ✅ **In-Session Notifications** - Operational messages during the current session
 - ✅ **PDF Export** - Reports and timelines
 
 ## 📋 System Requirements
@@ -185,7 +185,7 @@ This branch adds the server persistence layer and role-scoped workflows. It stil
 - ✅ Input validation on all forms
 - ✅ Error boundary to prevent crashes
 - ✅ Secure localStorage (JSON stringification)
-- ✅ Session management with auto-logout
+- ✅ Explicit Supabase sign-out
 - ✅ Email verification gate
 - ✅ Role-based access control
 - ✅ Data encryption ready (add bcrypt for production)
