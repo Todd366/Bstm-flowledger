@@ -119,7 +119,7 @@ export async function loadCompanyData({ token }) {
   return {
     batches: resolvedBatches.map(row => ({
       id: row.id, productName: row.product, supplier: row.supplier, quantity: row.quantity,
-      unitCost: Number(row.unit_cost || 0), createdBy: row.created_by, createdAt: row.created_at,
+      unitCost: Number(row.unit_cost || 0), remainingQuantity: Number(row.remaining_quantity ?? row.quantity), createdBy: row.created_by, createdAt: row.created_at,
       photos: row.intake_photos || {}, status: row.status, custody: row.custody
     })),
     dispatches: resolvedDispatches.map(row => {
@@ -211,7 +211,7 @@ export async function persistCollection(key, records, { token, user, previousRec
       item.photos = photos;
       rows.push({
         id: item.id, company_id: companyId, product: item.productName, supplier: item.supplier || 'Unknown',
-        quantity: Number(item.quantity), unit_cost: Number(item.unitCost || 0), created_by: user.name,
+        quantity: Number(item.quantity), remaining_quantity: Number(item.remainingQuantity ?? item.quantity), unit_cost: Number(item.unitCost || 0), created_by: user.name,
         created_at: item.createdAt || new Date().toISOString(), intake_photos: photos,
         status: item.status || 'in_storage', custody: item.custody || 'company', updated_at: new Date().toISOString()
       });
