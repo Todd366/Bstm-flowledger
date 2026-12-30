@@ -401,6 +401,7 @@ const App = () => {
             </button>
           </form>
           <p className="text-blue-300 text-xs text-center mt-4">Powered by BSTM Systems • Botswana</p>
+          <p className="mx-auto mt-4 max-w-sm text-center text-xs leading-relaxed text-blue-100">Pilot use only. Operational records, photos and receiver signatures are stored in the assigned company workspace. Legal terms and privacy review are still pending before external customer onboarding.</p>
         </div>
       </div>
     );
