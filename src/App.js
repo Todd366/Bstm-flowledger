@@ -439,7 +439,7 @@ const App = () => {
     manager:     'from-yellow-500 to-orange-500'
   };
 
-  const sharedProps = { data, save, user, addNotification, completeReceipt, prepareDispatch };
+  const sharedProps = { data, save, user, addNotification, completeReceipt, onPrepareDispatch: prepareDispatch };
 
   return (
     <div className="min-h-screen bg-gray-50">
