@@ -7,6 +7,7 @@ import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
 import NotificationBell from './components/NotificationBell';
+import EvidenceGallery from './components/EvidenceGallery';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import StorekeeperView from './components/StorekeeperView';
 import DispatcherView from './components/DispatcherView';
@@ -164,6 +165,7 @@ const ManagerView = ({ data }) => {
         <div className="bg-gray-50 p-3 rounded-lg text-sm">
           <p>Batch: {batch.id}</p>
           <p>Qty: {batch.quantity} • P {(batch.quantity * batch.unitCost).toFixed(2)}</p>
+          <EvidenceGallery title="Intake evidence" photos={batch.photos} />
         </div>
         <div className="space-y-3">
           <div className="border-l-4 border-blue-500 pl-4 py-2">
@@ -188,16 +190,19 @@ const ManagerView = ({ data }) => {
                   <p className="text-sm">{new Date(d.departedAt).toLocaleString()}</p>
                 </div>
               )}
+              <EvidenceGallery title="Dispatch evidence" photos={d.photos} />
               {receipts.filter(r => r.dispatchId === d.id).map(r => (
                 <div key={r.id} className={`border-l-4 ${r.hasIncident ? 'border-red-500 bg-red-50' : 'border-green-500'} pl-4 py-2`}>
                   <p className="font-semibold">Received {r.hasIncident ? '⚠️' : '✅'}</p>
                   <p className="text-sm">Qty: {r.quantityReceived} • {r.condition} • {r.receivedBy}</p>
+                  <EvidenceGallery title="Receipt evidence" photos={r.photos} signatureUrl={r.signatureSignedUrl} />
                 </div>
               ))}
               {incidents.filter(i => i.dispatchId === d.id).map(inc => (
                 <div key={inc.id} className="border-l-4 border-red-500 pl-4 py-2 bg-red-50">
                   <p className="font-semibold text-red-800">🚨 Incident: {inc.type}</p>
                   <p className="text-sm">Expected: {inc.quantityExpected} → Received: {inc.quantityReceived} • {inc.reason}</p>
+                  <EvidenceGallery title="Incident evidence" photos={inc.photos} />
                 </div>
               ))}
             </div>
