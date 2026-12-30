@@ -79,9 +79,12 @@ async function storePhotoSet(photos, context) {
 async function signedEvidenceUrl(path, token) {
   if (!path) return null;
   const encodedPath = String(path).split('/').map(encodeURIComponent).join('/');
-  const result = await api(`/storage/v1/object/sign/${BUCKET}/${encodedPath}`, token, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 })
-  });
+  let result;
+  try {
+    result = await api(`/storage/v1/object/sign/${BUCKET}/${encodedPath}`, token, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 })
+    });
+  } catch (error) { console.warn('Could not resolve stored evidence URL:', error.message); return null; }
   const signed = result?.signedURL || result?.signedUrl;
   if (!signed) return null;
   return signed.startsWith('http') ? signed : `${API_URL}/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`;
@@ -106,7 +109,6 @@ export async function loadCompanyData({ token }) {
   ));
   const [batches, dispatches, receipts, incidents] = results;
   const drivers = await api('/rest/v1/fl_profiles?select=id,name,role&role=eq.driver&order=name.asc', token);
-  const batchMap = new Map(batches.map(row => [row.id, row]));
   const [resolvedBatches, resolvedDispatches, resolvedReceipts, resolvedIncidents] = await Promise.all([
     Promise.all(batches.map(async row => ({ ...row, intake_photos: await resolvePhotoSet(row.intake_photos, token) }))),
     Promise.all(dispatches.map(async row => ({ ...row, photos: await resolvePhotoSet(row.photos, token) }))),
