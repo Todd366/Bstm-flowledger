@@ -6,7 +6,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
 
-  const approve = () => {
+  const approve = async () => {
     if (!form.trans || !form.driver || !form.vehicle || !form.exp) {
       alert('All fields required');
       return;
@@ -23,7 +23,8 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
       custody: 'transporter'
     };
     const updatedDispatches = data.dispatches.map(d => d.id === sel.id ? updated : d);
-    save('dispatches', updatedDispatches);
+    const saved = await save('dispatches', updatedDispatches);
+    if (!saved) { alert('Approval was not saved to the company database. Retry after checking the sync message.'); return; }
     updateAnalytics(updatedDispatches);
     addNotification('Dispatch Approved', `${sel.productName} assigned to ${form.driver}`, 'info');
     alert('✅ Approved');
