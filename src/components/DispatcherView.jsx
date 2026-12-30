@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isFutureDate } from '../utils/flowledgerValidation';
 import { Truck, Clock } from 'lucide-react';
 import TrustBadge from './TrustBadge';
 
@@ -11,7 +12,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, dr
       alert('All fields required');
       return;
     }
-    if (new Date(form.exp).getTime() <= Date.now()) { alert('Expected delivery must be in the future.'); return; }
+    if (!isFutureDate(form.exp)) { alert('Expected delivery must be in the future.'); return; }
     const updated = {
       ...sel,
       status: 'approved',
