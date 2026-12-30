@@ -41,7 +41,10 @@ const useStorage = () => {
   };
 
   const save = async (key,valueOrUpdater) => {
-    const nextValue = typeof valueOrUpdater === 'function' ? valueOrUpdater(dataRef.current[key]) : valueOrUpdater;
+    const previousRows = dataRef.current[key] || [];
+    const nextValue = typeof valueOrUpdater === 'function' ? valueOrUpdater(previousRows) : valueOrUpdater;
+    const previousById = new Map(previousRows.map(row => [row.id,row]));
+    const changedRows = (nextValue || []).filter(row => !previousById.has(row.id) || JSON.stringify(previousById.get(row.id)) !== JSON.stringify(row));
     const updated = {...dataRef.current,[key]:nextValue};
     dataRef.current = updated;
     setData(updated);
@@ -56,7 +59,7 @@ const useStorage = () => {
     setSyncState('saving');
     setSyncError('');
     try {
-      await persistFlowLedgerCollection(key,nextValue,session);
+      if (changedRows.length) await persistFlowLedgerCollection(key,changedRows,session);
       return true;
     } catch(error) {
       setSyncError(error.message || 'Server save failed. The record may not be saved remotely.');
