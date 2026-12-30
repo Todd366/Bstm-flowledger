@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { isAllowedFlowLedgerRole } from './utils/flowledgerValidation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow, revokeSession } from './utils/flowledgerApi';
+import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow, revokeSession, reportClientError } from './utils/flowledgerApi';
 import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
 import NotificationBell from './components/NotificationBell';
 import EvidenceGallery from './components/EvidenceGallery';
+import ErrorBoundary from './components/ErrorBoundary';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import StorekeeperView from './components/StorekeeperView';
 import DispatcherView from './components/DispatcherView';
@@ -35,7 +36,7 @@ const calculateTransporterScores = (dispatches, incidents) => {
 
 const useStorage = () => {
   const [data, setData] = useState({
-    batches: [], dispatches: [], receipts: [], incidents: [], drivers: [], notifications: [],
+    batches: [], dispatches: [], receipts: [], incidents: [], drivers: [], appErrors: [], notifications: [],
     analytics: { transporterScores: {} }
   });
   const [storageError, setStorageError] = useState('');
@@ -48,7 +49,7 @@ const useStorage = () => {
     setLoadingData(true);
     setStorageError('');
     try {
-      const loaded = await loadCompanyData({ token });
+      const loaded = await loadCompanyData({ token, user: signedInUser });
       setData({ ...loaded, notifications: [], analytics: { transporterScores: calculateTransporterScores(loaded.dispatches, loaded.incidents) } });
       setSession(token);
       setSessionUser(signedInUser);
@@ -82,6 +83,11 @@ const useStorage = () => {
   };
 
   const clearSession = () => { setSession(null); setSessionUser(null); };
+
+  const reportError = async (error, componentStack) => {
+    try { await reportClientError({ token: session, user: sessionUser, error, componentStack }); }
+    catch (reportFailure) { console.error('FlowLedger error report could not be saved:', reportFailure.message); }
+  };
 
   const prepareDispatch = async dispatch => {
     if (!session) throw new Error('Your server session has expired. Sign in again.');
@@ -121,7 +127,7 @@ const useStorage = () => {
     setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  return { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, storageError, loadingData, saving };
+  return { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, reportError, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
@@ -292,6 +298,8 @@ const ManagerView = ({ data }) => {
         <button onClick={exportBackup} className="w-full rounded-lg bg-blue-700 p-3 font-semibold text-white">Download data backup (JSON)</button>
         <h3 className="pt-2 font-bold">Help</h3>
         <p className="text-sm text-gray-600">For help, contact your company manager. Include the affected batch or dispatch ID, the time, and the error shown. Do not send passwords or authentication tokens.</p>
+        <h3 className="pt-2 font-bold">Recent application errors</h3>
+        {(data.appErrors || []).length === 0 ? <p className="text-sm text-gray-500">No recorded application errors.</p> : data.appErrors.map(error => <article key={error.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs text-gray-500">{new Date(error.occurred_at).toLocaleString()} · {error.role}</p><p className="mt-1 text-sm font-semibold">{error.message}</p><p className="mt-1 text-xs text-gray-500">{error.id}</p></article>)}
         <h3 className="pt-2 font-bold">Privacy and terms</h3>
         <p className="text-sm text-gray-600">FlowLedger stores custody records, photographs and receiver signatures in private, company-scoped storage. Access is controlled by assigned company roles. Use the system only for authorized work and submit accurate records. This notice is a working draft and has not been legally reviewed; obtain legal approval before external onboarding.</p>
       </section>}
@@ -326,7 +334,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, storageError, loadingData, saving } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, reportError, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -476,11 +484,13 @@ const App = () => {
         {loadingData && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Loading company records…</p>}
         {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Saving to secure company storage…</p>}
         {storageError && <div role="alert" className="mb-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><strong>Save/load error:</strong> {storageError}</div>}
+        <ErrorBoundary onError={reportError}>
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
         {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} drivers={data.drivers || []} updateAnalytics={updateAnalytics} />}
         {user.role === 'driver'      && <DriverView      {...sharedProps} />}
         {user.role === 'receiver'    && <ReceiverView    {...sharedProps} />}
         {user.role === 'manager'     && <ManagerView     data={data} />}
+        </ErrorBoundary>
       </main>
 
       <footer className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg">
