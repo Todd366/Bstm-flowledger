@@ -7,7 +7,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   const [sel, setSel] = useState(null);
   const [photo, setPhoto] = useState(null);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!photo) {
       alert('Vehicle photo required');
       return;
@@ -18,7 +18,8 @@ const DriverView = ({ data, save, user, addNotification }) => {
       departurePhoto: photo,
       departedAt: new Date().toISOString()
     };
-    save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d));
+    const saved = await save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d));
+    if (!saved) { alert('Departure was not saved to the company database. Retry after checking the sync message.'); return; }
     addNotification('Departure Confirmed', `${sel.productName} now in transit`, 'info');
     alert('✅ Departure confirmed');
     setSel(null);
