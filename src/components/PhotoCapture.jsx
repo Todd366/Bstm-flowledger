@@ -70,10 +70,9 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     const photoData = canvas.toDataURL('image/jpeg', 0.92);
 
     const photo = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
-      location: 'GPS: -24.6282, 25.9231 (mock – replace with real geolocation)',
-      quality: 'high',
+      quality: 'captured',
       data: photoData,
     };
 
@@ -117,7 +116,8 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
 
   useEffect(() => {
     return () => {
-      stopCamera();
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
     };
   }, []);
 
@@ -132,10 +132,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
               className="w-full h-full object-cover"
             />
             <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded-full">
-              ✓ Verified
-            </div>
-            <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded">
-              {captured.location}
+              ✓ Captured
             </div>
           </div>
           <p className="text-xs text-center text-gray-600">
@@ -170,7 +167,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
 
           <button
             onClick={handleButtonClick}
-            disabled={isStarting || !!error}
+            disabled={isStarting}
             className="w-full bg-blue-600 hover:bg-blue-700 text-white p-3 rounded font-semibold transition-colors disabled:opacity-50"
           >
             <Camera className="inline mr-2" size={18} />
