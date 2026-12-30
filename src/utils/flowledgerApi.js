@@ -41,23 +41,24 @@ async function storeEvidence(photo, { token, companyId, recordId, kind, user, ba
   if (!photo?.data) return photo;
   const blob = dataUrlBlob(photo.data);
   const digest = await sha256(blob);
-  const safeId = String(photo.id || crypto.randomUUID()).replace(/[^a-zA-Z0-9-]/g, '');
+  const safeId = crypto.randomUUID();
   const extension = blob.type === 'image/png' ? 'png' : 'jpg';
   const path = `${companyId}/${recordId}/${kind}-${safeId}.${extension}`;
+  const metadataId = `PHO-${String(recordId).replace(/[^a-zA-Z0-9-]/g, '')}-${safeId}`;
   const upload = await fetch(`${API_URL}/storage/v1/object/${BUCKET}/${path}`, {
     method: 'POST',
-    headers: headers(token, { 'Content-Type': blob.type, 'x-upsert': 'true' }),
+    headers: headers(token, { 'Content-Type': blob.type }),
     body: blob
   });
   if (!upload.ok) {
     const error = await upload.json().catch(() => ({}));
     throw new Error(error.message || 'Evidence upload failed. The record was not saved.');
   }
-  await api('/rest/v1/fl_photos?on_conflict=id', token, {
+  await api('/rest/v1/fl_photos', token, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify({
-      id: `PHO-${safeId}`, company_id: companyId, batch_id: batchId || null,
+      id: metadataId, company_id: companyId, batch_id: batchId || null,
       kind, sha256: digest, bytes: blob.size, taken_at: photo.timestamp || new Date().toISOString(),
       taken_by: user.name, path
     })
