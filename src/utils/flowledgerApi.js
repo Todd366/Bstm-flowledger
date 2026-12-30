@@ -124,12 +124,14 @@ export async function persistSignature(dataUrl, context) {
 }
 
 export async function persistCollection(key, records, { token, user, previousRecords = [] }) {
+  const savedRecords = records.map(record => ({ ...record, photos: record.photos ? { ...record.photos } : record.photos }));
   const companyId = user.companyId;
   if (!companyId) throw new Error('Your account has no company assignment.');
   if (key === 'batches') {
     const rows = [];
-    for (const item of records) {
+    for (const item of savedRecords) {
       const photos = await storePhotoSet(item.photos, { token, companyId, recordId: item.id, user, batchId: item.id });
+      item.photos = photos;
       rows.push({
         id: item.id, company_id: companyId, product: item.productName, supplier: item.supplier || 'Unknown',
         quantity: Number(item.quantity), unit_cost: Number(item.unitCost || 0), created_by: user.name,
@@ -140,11 +142,11 @@ export async function persistCollection(key, records, { token, user, previousRec
     if (rows.length) await api('/rest/v1/fl_batches?on_conflict=id', token, {
       method: 'POST', headers: { 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows)
     });
-    return;
+    return savedRecords;
   }
   if (key === 'dispatches') {
     const previous = new Map((previousRecords || []).map(item => [item.id, item]));
-    for (const item of records) {
+    for (const item of savedRecords) {
       const old = previous.get(item.id);
       const photos = old
         ? (item.photos || {})
@@ -152,6 +154,8 @@ export async function persistCollection(key, records, { token, user, previousRec
       const departurePhotos = item.departurePhoto && item.departurePhoto.data
         ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId:item.id, user, batchId:item.batchId })
         : {};
+      item.photos = { ...photos, ...departurePhotos };
+      if (departurePhotos.departure) item.departurePhoto = departurePhotos.departure;
       const row = {
         id:item.id, company_id:companyId, batch_id:item.batchId, quantity:Number(item.quantity),
         status:item.status, custody:item.custody || 'company', prepared_by:item.preparedBy || null,
@@ -188,13 +192,16 @@ export async function persistCollection(key, records, { token, user, previousRec
         });
       }
     }
-    return;
+    return savedRecords;
   }
   if (key === 'receipts') {
     const rows = [];
-    for (const item of records) {
+    for (const item of savedRecords) {
       const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
       const signaturePath = item.signatureData ? await persistSignature(item.signatureData, { token, companyId, recordId:item.id, user, batchId:item.batchId }) : item.signaturePath || null;
+      item.photos = photos;
+      item.signaturePath = signaturePath;
+      delete item.signatureData;
       rows.push({
         id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
         quantity_received:Number(item.quantityReceived), condition:item.condition, received_by:item.receivedBy,
@@ -207,12 +214,13 @@ export async function persistCollection(key, records, { token, user, previousRec
     if (inserts.length) await api('/rest/v1/fl_receipts', token, {
       method:'POST', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(inserts)
     });
-    return;
+    return savedRecords;
   }
   if (key === 'incidents') {
     const rows = [];
-    for (const item of records) {
+    for (const item of savedRecords) {
       const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      item.photos = photos;
       rows.push({
         id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
         type:item.type, qty_expected:item.quantityExpected, qty_received:item.quantityReceived,
@@ -226,7 +234,7 @@ export async function persistCollection(key, records, { token, user, previousRec
     if (inserts.length) await api('/rest/v1/fl_incidents', token, {
       method:'POST', headers:{'Content-Type':'application/json',Prefer:'return=minimal'}, body:JSON.stringify(inserts)
     });
-    return;
+    return savedRecords;
   }
   if (key === 'analytics' || key === 'notifications') return;
   throw new Error(`Unsupported FlowLedger data collection: ${key}`);
