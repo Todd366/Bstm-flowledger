@@ -141,7 +141,12 @@ const ManagerView = ({ data }) => {
     pdf.save(`FlowLedger-${batch.id}-timeline.pdf`);
   };
   const exportBackup = () => {
-    const payload = { app: 'FlowLedger-Ω', version: 1, exportedAt: new Date().toISOString(), data: { batches: data.batches, dispatches: data.dispatches, receipts: data.receipts, incidents: data.incidents } };
+    const removeTemporaryUrls = value => {
+      if (Array.isArray(value)) return value.map(removeTemporaryUrls);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'signedUrl').map(([key, item]) => [key, removeTemporaryUrls(item)]));
+    };
+    const payload = { app: 'FlowLedger-Ω', version: 1, exportedAt: new Date().toISOString(), data: removeTemporaryUrls({ batches: data.batches, dispatches: data.dispatches, receipts: data.receipts, incidents: data.incidents }) };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `flowledger-backup-${new Date().toISOString().slice(0,10)}.json`;
