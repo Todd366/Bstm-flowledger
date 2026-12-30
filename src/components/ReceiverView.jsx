@@ -87,6 +87,7 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
 
   if (sel) {
     const dispatch = data.dispatches.find(d => d.id === sel);
+    if (!dispatch) return <div className="rounded-lg border bg-white p-4"><p className="text-sm text-gray-700">This delivery is no longer available for receipt.</p><button onClick={() => setSel(null)} className="mt-3 text-blue-700 font-semibold">Back to deliveries</button></div>;
     const needsEvidence = form.cond === 'damaged' ||
       (form.qty && parseInt(form.qty) !== dispatch.quantity);
 
