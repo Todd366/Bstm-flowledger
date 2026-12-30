@@ -364,8 +364,9 @@ const App = () => {
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
       const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
-      await load(session.access_token, signedInUser);
-      setAccessToken(session.access_token);
+      const authSession = { accessToken: session.access_token, refreshToken: session.refresh_token };
+      await load(authSession, signedInUser);
+      setAccessToken(authSession);
       setUser(signedInUser);
       setPassword('');
     } catch (error) {
@@ -379,10 +380,10 @@ const App = () => {
   const logout = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
     const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-    if (accessToken && supabaseUrl && supabaseKey) {
+    if (accessToken?.accessToken && supabaseUrl && supabaseKey) {
       await fetch(`${supabaseUrl}/auth/v1/logout`, {
         method: 'POST',
-        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` }
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken.accessToken}` }
       }).catch(() => {});
     }
     setAccessToken('');
