@@ -55,6 +55,7 @@ const useStorage = () => {
       setSessionUser(signedInUser);
     } catch (error) {
       setStorageError(error.message || 'Could not load company records.');
+      try { await reportClientError({ token, user: signedInUser, error, componentStack: 'Initial company data load' }); } catch (reportFailure) { console.error('Could not report load failure:', reportFailure.message); }
       throw error;
     } finally {
       setLoadingData(false);
@@ -76,6 +77,7 @@ const useStorage = () => {
       return true;
     } catch (error) {
       setStorageError(error.message || 'Save failed. Your changes were not confirmed.');
+      await reportError(error, 'Saving collection: ' + key);
       throw error;
     } finally {
       setSaving(false);
@@ -96,7 +98,7 @@ const useStorage = () => {
       const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: sessionUser });
       setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, remainingQuantity: Math.max(0, Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity), status: Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity > 0 ? 'in_storage' : 'dispatch_prepared' } : batch) }));
       return saved;
-    } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); throw error; }
+    } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); await reportError(error, 'Preparing dispatch'); throw error; }
     finally { setSaving(false); }
   };
 
@@ -112,7 +114,7 @@ const useStorage = () => {
         dispatches: prev.dispatches.map(d => d.id === receipt.dispatchId ? { ...d, status:'completed', custody:'receiver', receivedAt:receipt.receivedAt, receivedBy:receipt.receivedBy, receivedQty:receipt.quantityReceived } : d)
       }));
       return saved;
-    } catch (error) { setStorageError(error.message || 'Receipt completion failed.'); throw error; }
+    } catch (error) { setStorageError(error.message || 'Receipt completion failed.'); await reportError(error, 'Completing receipt'); throw error; }
     finally { setSaving(false); }
   };
 
