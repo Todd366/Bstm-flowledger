@@ -25,24 +25,28 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
 
-        await new Promise((resolve) => {
-          videoRef.current.onloadedmetadata = () => {
-            videoRef.current.play()
-              .then(resolve)
-              .catch((e) => {
-                console.warn('Play failed:', e);
-                resolve();
-              });
+        await new Promise((resolve, reject) => {
+          const video = videoRef.current;
+          const timeout = setTimeout(() => reject(new Error('Camera preview timed out.')), 12000);
+          video.onloadedmetadata = () => {
+            video.play().then(() => { clearTimeout(timeout); resolve(); }).catch(error => {
+              clearTimeout(timeout);
+              reject(error);
+            });
           };
+          video.onerror = () => { clearTimeout(timeout); reject(new Error('Camera preview could not be loaded.')); };
         });
         setIsReady(true);
       }
     } catch (err) {
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
       console.error('Camera error:', err);
       setError(
         err.name === 'NotAllowedError'
           ? 'Camera permission denied. Please allow access in browser settings.'
-          : 'Camera not available. Try HTTPS or check device camera.'
+          : err.message || 'Camera not available. Try HTTPS or check device camera.'
       );
     } finally {
       setIsStarting(false);
@@ -81,15 +85,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     setIsReady(false);
     onCapture(photo);
 
-    setTimeout(() => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    }, 1500);
+    stopCamera();
   };
 
   const stopCamera = () => {
