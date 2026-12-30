@@ -4,7 +4,7 @@ import TrustBadge from './TrustBadge';
 
 const AnalyticsDashboard = ({ data }) => {
   const totalBatches = data.batches.length;
-  const totalValue = data.batches.reduce((sum, b) => sum + (b.quantity * (b.unitCost || 0)), 0);
+  const totalValue = data.batches.reduce((sum, b) => sum + (Number(b.remainingQuantity ?? b.quantity) * (b.unitCost || 0)), 0);
   const completed = data.dispatches.filter(d => d.status === 'completed').length;
   const totalDispatches = data.dispatches.length;
   const successRate = totalDispatches > 0 ? Math.round((completed / totalDispatches) * 100) : 0;
@@ -12,7 +12,7 @@ const AnalyticsDashboard = ({ data }) => {
   const lossValue = data.incidents.reduce((sum, inc) => {
     const dispatch = data.dispatches.find(d => d.id === inc.dispatchId);
     const batch = data.batches.find(b => b.id === dispatch?.batchId);
-    const lostQty = (inc.quantityExpected - inc.quantityReceived) || 0;
+    const lostQty = Math.max(0, (inc.quantityExpected - inc.quantityReceived) || 0);
     return sum + (lostQty * (batch?.unitCost || 0));
   }, 0);
 
@@ -110,12 +110,12 @@ const AnalyticsDashboard = ({ data }) => {
           <div>
             <h3 className="text-xl font-bold flex items-center gap-2">
               <DollarSign className="w-6 h-6" />
-              Estimated Savings
+              Documented Discrepancy Value
             </h3>
-            <p className="text-3xl font-bold mt-2">P {lossValue > 0 ? (lossValue * 3).toLocaleString() : '0'}</p>
+            <p className="text-3xl font-bold mt-2">P {lossValue.toLocaleString()}</p>
           </div>
           <p className="text-sm opacity-90 max-w-xs">
-            Prevented losses through photo evidence & accountability
+            Calculated from recorded quantity shortfalls and batch unit cost. Not a savings estimate.
           </p>
         </div>
       </div>

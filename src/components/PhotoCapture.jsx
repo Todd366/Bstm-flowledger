@@ -20,28 +20,33 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
         video: { facingMode: 'environment' },
       });
 
+      if (!videoRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
 
-        await new Promise((resolve) => {
-          videoRef.current.onloadedmetadata = () => {
-            videoRef.current.play()
-              .then(resolve)
-              .catch((e) => {
-                console.warn('Play failed:', e);
-                resolve();
-              });
+        await new Promise((resolve, reject) => {
+          const video = videoRef.current;
+          const timeout = setTimeout(() => reject(new Error('Camera preview timed out.')), 12000);
+          video.onloadedmetadata = () => {
+            video.play().then(() => { clearTimeout(timeout); resolve(); }).catch(error => {
+              clearTimeout(timeout);
+              reject(error);
+            });
           };
+          video.onerror = () => { clearTimeout(timeout); reject(new Error('Camera preview could not be loaded.')); };
         });
         setIsReady(true);
       }
     } catch (err) {
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
       console.error('Camera error:', err);
       setError(
         err.name === 'NotAllowedError'
           ? 'Camera permission denied. Please allow access in browser settings.'
-          : 'Camera not available. Try HTTPS or check device camera.'
+          : err.message || 'Camera not available. Try HTTPS or check device camera.'
       );
     } finally {
       setIsStarting(false);
@@ -70,10 +75,9 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     const photoData = canvas.toDataURL('image/jpeg', 0.92);
 
     const photo = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
-      location: 'GPS: -24.6282, 25.9231 (mock – replace with real geolocation)',
-      quality: 'high',
+      quality: 'captured',
       data: photoData,
     };
 
@@ -81,15 +85,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     setIsReady(false);
     onCapture(photo);
 
-    setTimeout(() => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    }, 1500);
+    stopCamera();
   };
 
   const stopCamera = () => {
@@ -117,7 +113,8 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
 
   useEffect(() => {
     return () => {
-      stopCamera();
+      if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
     };
   }, []);
 
@@ -132,10 +129,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
               className="w-full h-full object-cover"
             />
             <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded-full">
-              ✓ Verified
-            </div>
-            <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded">
-              {captured.location}
+              ✓ Captured
             </div>
           </div>
           <p className="text-xs text-center text-gray-600">
@@ -170,24 +164,12 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
 
           <button
             onClick={handleButtonClick}
-            disabled={isStarting || !!error}
+            disabled={isStarting}
             className="w-full bg-blue-600 hover:bg-blue-700 text-white p-3 rounded font-semibold transition-colors disabled:opacity-50"
           >
             <Camera className="inline mr-2" size={18} />
             {error ? 'Retry' : isStarting ? 'Starting...' : isReady ? 'Take Photo' : 'Start Camera'}
           </button>
-
-          {error && (
-            <button
-              onClick={() => {
-                setError(null);
-                startCamera();
-              }}
-              className="w-full bg-yellow-600 text-white p-2 rounded mt-2"
-            >
-              Retry Camera
-            </button>
-          )}
 
           <p className="text-xs text-center text-gray-500">
             {label} {required && <span className="text-red-500">*</span>}

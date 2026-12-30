@@ -1,35 +1,39 @@
 import React, { useState } from 'react';
+import { isPositiveWholeNumber } from '../utils/flowledgerValidation';
 import { Package, Truck, DollarSign, Activity, ChevronRight } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
 
-const StorekeeperView = ({ data, save, user, addNotification }) => {
+const StorekeeperView = ({ data, save, user, addNotification, onPrepareDispatch }) => {
   const [view, setView] = useState('home');
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
 
-  const createBatch = () => {
-    if (!photos.doc || !photos.items || !form.name || !form.qty) {
+  const createBatch = async () => {
+    if (!photos.doc || !photos.items || !form.name?.trim() || !form.qty) {
       alert('Missing required fields or photos');
       return;
     }
-    if (parseInt(form.qty) <= 0) {
-      alert('Quantity must be greater than 0');
+    const quantity = Number(form.qty);
+    const unitCost = form.cost === '' || form.cost === undefined ? 0 : Number(form.cost);
+    if (!isPositiveWholeNumber(quantity)) {
+      alert('Enter a whole quantity greater than zero.');
       return;
     }
+    if (!Number.isFinite(unitCost) || unitCost < 0) { alert('Enter a valid non-negative unit cost.'); return; }
     const batch = {
-      id: `BAT-${Date.now()}`,
-      productName: form.name,
-      quantity: parseInt(form.qty),
+      id: `BAT-${crypto.randomUUID()}`,
+      productName: form.name.trim(),
+      quantity,
       supplier: form.supplier || 'Unknown',
-      unitCost: parseFloat(form.cost || 0),
+      unitCost,
       photos,
       createdBy: user.name,
       createdAt: new Date().toISOString(),
       status: 'in_storage',
       custody: 'company'
     };
-    save('batches', [...data.batches, batch]);
+    try { await save('batches', [...data.batches, batch]); } catch (error) { alert(error.message || 'Batch could not be saved.'); return; }
     addNotification('Batch Created', `${form.name} — ${form.qty} units added`, 'success');
     alert('✅ Batch created');
     setView('home');
@@ -37,18 +41,19 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
     setPhotos({});
   };
 
-  const prepareDispatch = (batch) => {
+  const prepareDispatch = async (batch) => {
     if (!photos.packed || !photos.sealed || !form.qty) {
       alert('Missing required fields or photos');
       return;
     }
-    const qty = parseInt(form.qty);
-    if (qty <= 0 || qty > batch.quantity) {
-      alert(`Quantity must be between 1 and ${batch.quantity}`);
+    const qty = Number(form.qty);
+    if (!Number.isSafeInteger(qty)) { alert('Enter a whole quantity.'); return; }
+    if (qty <= 0 || qty > Number(batch.remainingQuantity ?? batch.quantity)) {
+      alert(`Quantity must be between 1 and ${Number(batch.remainingQuantity ?? batch.quantity)}`);
       return;
     }
     const dispatch = {
-      id: `DSP-${Date.now()}`,
+      id: `DSP-${crypto.randomUUID()}`,
       batchId: batch.id,
       productName: batch.productName,
       quantity: qty,
@@ -57,10 +62,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       preparedAt: new Date().toISOString(),
       status: 'pending_approval'
     };
-    save('dispatches', [...data.dispatches, dispatch]);
-    save('batches', data.batches.map(b =>
-      b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b
-    ));
+    try { await onPrepareDispatch(dispatch); } catch (error) { alert(error.message || 'Dispatch could not be saved.'); return; }
     addNotification('Dispatch Prepared', `${batch.productName} ready for approval`, 'info');
     alert('✅ Dispatch prepared');
     setView('home');
@@ -79,8 +81,8 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
         <input type="text" placeholder="Product name *" className="w-full p-3 border-2 rounded-lg" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} />
         <PhotoCapture label="Photo of items *" onCapture={ph => setPhotos({...photos, items: ph})} />
         <div className="grid grid-cols-2 gap-3">
-          <input type="number" placeholder="Quantity *" className="w-full p-3 border-2 rounded-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
-          <input type="number" placeholder="Unit cost (P)" step="0.01" className="w-full p-3 border-2 rounded-lg" value={form.cost || ''} onChange={e => setForm({...form, cost: e.target.value})} />
+          <input type="number" placeholder="Quantity *" min="1" step="1" required className="w-full p-3 border-2 rounded-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
+          <input type="number" placeholder="Unit cost (P)" min="0" step="0.01" className="w-full p-3 border-2 rounded-lg" value={form.cost || ''} onChange={e => setForm({...form, cost: e.target.value})} />
         </div>
         <input type="text" placeholder="Supplier name" className="w-full p-3 border-2 rounded-lg" value={form.supplier || ''} onChange={e => setForm({...form, supplier: e.target.value})} />
         <div className="flex gap-3">
@@ -100,10 +102,10 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
           <h2 className="text-2xl font-bold">Prepare Dispatch</h2>
           <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg">
             <p className="font-bold text-lg">{batch.productName}</p>
-            <p className="text-sm text-gray-600">Available: {batch.quantity} units</p>
+            <p className="text-sm text-gray-600">Available: {batch.remainingQuantity ?? batch.quantity} units</p>
             <p className="text-sm text-gray-600">Value: P {(batch.quantity * batch.unitCost).toFixed(2)}</p>
           </div>
-          <input type="number" placeholder="Qty to dispatch *" className="w-full p-3 border-2 rounded-lg text-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
+          <input type="number" placeholder="Qty to dispatch *" min="1" step="1" required className="w-full p-3 border-2 rounded-lg text-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
           <PhotoCapture label="Packed items *" onCapture={ph => setPhotos({...photos, packed: ph})} />
           <PhotoCapture label="Sealed packages *" onCapture={ph => setPhotos({...photos, sealed: ph})} />
           <div className="flex gap-3">
@@ -125,7 +127,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
           storage.map(b => (
             <div key={b.id} onClick={() => setForm({batchId: b.id})} className="border-2 p-4 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
               <p className="font-bold text-lg">{b.productName}</p>
-              <p className="text-sm text-gray-600">Qty: {b.quantity} • P {(b.quantity * b.unitCost).toFixed(0)}</p>
+              <p className="text-sm text-gray-600">Available: {b.remainingQuantity ?? b.quantity} / {b.quantity} • P {(Number(b.remainingQuantity ?? b.quantity) * b.unitCost).toFixed(0)}</p>
               <p className="text-xs text-gray-400 mt-1">{b.id}</p>
             </div>
           ))
@@ -135,8 +137,8 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
     );
   }
 
-  const inStorage = data.batches.filter(b => b.status === 'in_storage').length;
-  const totalVal = data.batches.reduce((s, b) => s + (b.quantity * b.unitCost), 0);
+  const inStorage = data.batches.filter(b => b.status === 'in_storage' && Number(b.remainingQuantity ?? b.quantity) > 0).length;
+  const totalVal = data.batches.reduce((s, b) => s + (Number(b.remainingQuantity ?? b.quantity) * b.unitCost), 0);
 
   return (
     <div className="space-y-4">

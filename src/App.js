@@ -1,10 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
-
-import PhotoCapture from './components/PhotoCapture';
+import React, { useState } from 'react';
+import { isAllowedFlowLedgerRole } from './utils/flowledgerValidation';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow, revokeSession, reportClientError } from './utils/flowledgerApi';
+import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
 import NotificationBell from './components/NotificationBell';
+import EvidenceGallery from './components/EvidenceGallery';
+import ErrorBoundary from './components/ErrorBoundary';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import StorekeeperView from './components/StorekeeperView';
 import DispatcherView from './components/DispatcherView';
@@ -13,75 +17,160 @@ import ReceiverView from './components/ReceiverView';
 
 // ─── Storage Hook ───────────────────────────────────────────────────────────
 
+const calculateTransporterScores = (dispatches, incidents) => {
+  const scores = {};
+  dispatches.forEach(dispatch => {
+    if (!dispatch.transporter) return;
+    if (!scores[dispatch.transporter]) scores[dispatch.transporter] = { total: 0, incidents: 0 };
+    scores[dispatch.transporter].total += 1;
+  });
+  incidents.forEach(incident => {
+    const dispatch = dispatches.find(item => item.id === incident.dispatchId);
+    if (dispatch?.transporter && scores[dispatch.transporter]) scores[dispatch.transporter].incidents += 1;
+  });
+  Object.values(scores).forEach(score => {
+    score.trustScore = score.total ? Math.round(((score.total - score.incidents) / score.total) * 100) : 100;
+  });
+  return scores;
+};
+
 const useStorage = () => {
   const [data, setData] = useState({
-    batches: [],
-    dispatches: [],
-    receipts: [],
-    incidents: [],
-    notifications: [],
-    analytics: { transporterScores: {} },
+    batches: [], dispatches: [], receipts: [], incidents: [], drivers: [], appErrors: [], notifications: [],
+    analytics: { transporterScores: {} }
   });
+  const [storageError, setStorageError] = useState('');
+  const [loadingData, setLoadingData] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [session, setSession] = useState(null);
+  const [sessionUser, setSessionUser] = useState(null);
 
-  const save = (key, valueOrUpdater) => {
-    setData(prev => {
-      const value = typeof valueOrUpdater === 'function'
-        ? valueOrUpdater(prev[key])
-        : valueOrUpdater;
-      const updated = { ...prev, [key]: value };
-      try { localStorage.setItem('flowledger_v3', JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+  const load = async (token, signedInUser) => {
+    setLoadingData(true);
+    setStorageError('');
+    try {
+      const loaded = await loadCompanyData({ token, user: signedInUser });
+      setData({ ...loaded, notifications: [], analytics: { transporterScores: calculateTransporterScores(loaded.dispatches, loaded.incidents) } });
+      setSession(token);
+      setSessionUser(signedInUser);
+    } catch (error) {
+      setStorageError(error.message || 'Could not load company records.');
+      try { await reportClientError({ token, user: signedInUser, error, componentStack: 'Initial company data load' }); } catch (reportFailure) { console.error('Could not report load failure:', reportFailure.message); }
+      throw error;
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const save = async (key, valueOrUpdater) => {
+    const value = typeof valueOrUpdater === 'function' ? valueOrUpdater(data[key]) : valueOrUpdater;
+    setSaving(true);
+    setStorageError('');
+    try {
+      if (key !== 'notifications' && key !== 'analytics') {
+        if (!session) throw new Error('Your server session has expired. Sign in again.');
+        const savedValue = await persistCollection(key, value, { token: session, user: sessionUser, previousRecords: data[key] || [] });
+        setData(prev => ({ ...prev, [key]: savedValue || value }));
+      } else {
+        setData(prev => ({ ...prev, [key]: value }));
+      }
+      return true;
+    } catch (error) {
+      setStorageError(error.message || 'Save failed. Your changes were not confirmed.');
+      await reportError(error, 'Saving collection: ' + key);
+      throw error;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearSession = () => { setSession(null); setSessionUser(null); };
+
+  const reportError = async (error, componentStack) => {
+    try { await reportClientError({ token: session, user: sessionUser, error, componentStack }); }
+    catch (reportFailure) { console.error('FlowLedger error report could not be saved:', reportFailure.message); }
+  };
+
+  const prepareDispatch = async dispatch => {
+    if (!session) throw new Error('Your server session has expired. Sign in again.');
+    setSaving(true); setStorageError('');
+    try {
+      const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: sessionUser });
+      setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, remainingQuantity: Math.max(0, Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity), status: Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity > 0 ? 'in_storage' : 'dispatch_prepared' } : batch) }));
+      return saved;
+    } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); await reportError(error, 'Preparing dispatch'); throw error; }
+    finally { setSaving(false); }
+  };
+
+  const completeReceipt = async ({ receipt, incident }) => {
+    if (!session) throw new Error('Your server session has expired. Sign in again.');
+    setSaving(true); setStorageError('');
+    try {
+      const saved = await persistReceiptWorkflow({ receipt, incident, token: session, user: sessionUser });
+      setData(prev => ({
+        ...prev,
+        receipts: [...prev.receipts, saved.receipt],
+        incidents: saved.incident ? [...prev.incidents, saved.incident] : prev.incidents,
+        dispatches: prev.dispatches.map(d => d.id === receipt.dispatchId ? { ...d, status:'completed', custody:'receiver', receivedAt:receipt.receivedAt, receivedBy:receipt.receivedBy, receivedQty:receipt.quantityReceived } : d)
+      }));
+      return saved;
+    } catch (error) { setStorageError(error.message || 'Receipt completion failed.'); await reportError(error, 'Completing receipt'); throw error; }
+    finally { setSaving(false); }
   };
 
   const addNotification = (type, message, severity = 'info') => {
     const n = { id: Date.now(), type, message, severity, timestamp: new Date().toISOString(), read: false };
-    save('notifications', prev => [n, ...(prev || [])].slice(0, 50));
+    setData(prev => ({ ...prev, notifications: [n, ...(prev.notifications || [])].slice(0, 50) }));
   };
 
   const updateAnalytics = (dispatchesOverride) => {
     const dispatches = dispatchesOverride || data.dispatches;
-    const scores = {};
-    dispatches.forEach(d => {
-      if (d.transporter) {
-        if (!scores[d.transporter]) scores[d.transporter] = { total: 0, incidents: 0 };
-        scores[d.transporter].total++;
-      }
-    });
-    data.incidents.forEach(inc => {
-      const d = dispatches.find(x => x.id === inc.dispatchId);
-      if (d?.transporter && scores[d.transporter]) scores[d.transporter].incidents++;
-    });
-    Object.keys(scores).forEach(t => {
-      scores[t].trustScore = scores[t].total > 0
-        ? Math.round(((scores[t].total - scores[t].incidents) / scores[t].total) * 100)
-        : 100;
-    });
-    save('analytics', { ...data.analytics, transporterScores: scores });
+    const scores = calculateTransporterScores(dispatches, data.incidents);
+    setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  useEffect(() => {
-    try {
-      const s = localStorage.getItem('flowledger_v3');
-      if (s) setData(prev => ({ ...prev, ...JSON.parse(s) }));
-    } catch (e) {
-      console.warn('Failed to load saved data:', e);
-    }
-  }, []);
-
-  return { data, save, addNotification, updateAnalytics };
+  return { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, reportError, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
 
 const ManagerView = ({ data }) => {
+  const exportTimeline = (batch, dispatches, receipts, incidents) => {
+    const pdf = new jsPDF();
+    pdf.setFontSize(18); pdf.text('FlowLedger Custody Timeline', 14, 18);
+    pdf.setFontSize(10); pdf.text(`Batch: ${batch.id} | Product: ${batch.productName}`, 14, 27);
+    pdf.text(`Quantity: ${batch.quantity} | Supplier: ${batch.supplier || 'Unknown'}`, 14, 33);
+    const rows = [];
+    rows.push(['Batch created', batch.createdAt || '', batch.createdBy || '', `${batch.quantity} units`]);
+    dispatches.forEach(d => {
+      rows.push(['Dispatch prepared', d.preparedAt || '', d.preparedBy || '', `${d.quantity} units`]);
+      if (d.approvedAt) rows.push(['Dispatch approved', d.approvedAt, d.approvedBy || '', `${d.driver || ''} / ${d.vehicle || ''}`]);
+      if (d.departedAt) rows.push(['Departed', d.departedAt, d.departedBy || d.driver || '', d.status]);
+      receipts.filter(r => r.dispatchId === d.id).forEach(r => rows.push(['Received', r.receivedAt, r.receivedBy, `${r.quantityReceived} units • ${r.condition} • signed: ${r.signaturePath ? 'yes' : 'no'}`]));
+      incidents.filter(i => i.dispatchId === d.id).forEach(i => rows.push(['Incident: ' + i.type, i.reportedAt, i.reportedBy, `${i.quantityExpected} expected / ${i.quantityReceived} received • ${i.reason || ''}`]));
+    });
+    autoTable(pdf, { startY: 40, head: [['Event','Date','Actor','Details']], body: rows, styles: { fontSize: 8 } });
+    pdf.save(`FlowLedger-${batch.id}-timeline.pdf`);
+  };
+  const exportBackup = () => {
+    const removeTemporaryUrls = value => {
+      if (Array.isArray(value)) return value.map(removeTemporaryUrls);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'signedUrl').map(([key, item]) => [key, removeTemporaryUrls(item)]));
+    };
+    const payload = { app: 'FlowLedger-Ω', version: 1, exportedAt: new Date().toISOString(), data: removeTemporaryUrls({ batches: data.batches, dispatches: data.dispatches, receipts: data.receipts, incidents: data.incidents }) };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `flowledger-backup-${new Date().toISOString().slice(0,10)}.json`;
+    anchor.click(); URL.revokeObjectURL(url);
+  };
   const [tab, setTab] = useState('analytics');
   const [selBatch, setSelBatch] = useState(null);
   const unread = (data.notifications || []).filter(n => !n.read).length;
 
   if (selBatch) {
     const batch = data.batches.find(b => b.id === selBatch);
-    if (!batch) { setSelBatch(null); return null; }
+    if (!batch) return <div className="rounded-lg border bg-white p-4"><p className="text-sm text-gray-700">This batch is no longer available in the loaded company records.</p><button onClick={() => setSelBatch(null)} className="mt-3 text-blue-700 font-semibold">Back to dashboard</button></div>;
     const dispatches = data.dispatches.filter(d => d.batchId === batch.id);
     const receipts   = data.receipts.filter(r => dispatches.some(d => d.id === r.dispatchId));
     const incidents  = data.incidents.filter(i => dispatches.some(d => d.id === i.dispatchId));
@@ -93,6 +182,7 @@ const ManagerView = ({ data }) => {
         <div className="bg-gray-50 p-3 rounded-lg text-sm">
           <p>Batch: {batch.id}</p>
           <p>Qty: {batch.quantity} • P {(batch.quantity * batch.unitCost).toFixed(2)}</p>
+          <EvidenceGallery title="Intake evidence" photos={batch.photos} />
         </div>
         <div className="space-y-3">
           <div className="border-l-4 border-blue-500 pl-4 py-2">
@@ -117,23 +207,26 @@ const ManagerView = ({ data }) => {
                   <p className="text-sm">{new Date(d.departedAt).toLocaleString()}</p>
                 </div>
               )}
+              <EvidenceGallery title="Dispatch evidence" photos={d.photos} />
               {receipts.filter(r => r.dispatchId === d.id).map(r => (
                 <div key={r.id} className={`border-l-4 ${r.hasIncident ? 'border-red-500 bg-red-50' : 'border-green-500'} pl-4 py-2`}>
                   <p className="font-semibold">Received {r.hasIncident ? '⚠️' : '✅'}</p>
                   <p className="text-sm">Qty: {r.quantityReceived} • {r.condition} • {r.receivedBy}</p>
+                  <EvidenceGallery title="Receipt evidence" photos={r.photos} signatureUrl={r.signatureSignedUrl} />
                 </div>
               ))}
               {incidents.filter(i => i.dispatchId === d.id).map(inc => (
                 <div key={inc.id} className="border-l-4 border-red-500 pl-4 py-2 bg-red-50">
                   <p className="font-semibold text-red-800">🚨 Incident: {inc.type}</p>
                   <p className="text-sm">Expected: {inc.quantityExpected} → Received: {inc.quantityReceived} • {inc.reason}</p>
+                  <EvidenceGallery title="Incident evidence" photos={inc.photos} />
                 </div>
               ))}
             </div>
           ))}
         </div>
         <button
-          onClick={() => alert('PDF export: install jsPDF and uncomment generatePDF()')}
+          onClick={() => exportTimeline(batch, dispatches, receipts, incidents)}
           className="w-full bg-blue-600 text-white p-3 rounded-lg flex items-center justify-center gap-2"
         >
           <Download className="w-5 h-5" />
@@ -146,7 +239,7 @@ const ManagerView = ({ data }) => {
   const loss = data.incidents.reduce((s, i) => {
     const d = data.dispatches.find(x => x.id === i.dispatchId);
     const b = data.batches.find(x => x.id === d?.batchId);
-    return s + ((i.quantityExpected - i.quantityReceived) * (b?.unitCost || 0));
+    return s + (Math.max(0, i.quantityExpected - i.quantityReceived) * (b?.unitCost || 0));
   }, 0);
 
   return (
@@ -154,7 +247,7 @@ const ManagerView = ({ data }) => {
       <h2 className="text-2xl font-bold">Manager Dashboard</h2>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {[['analytics','Analytics'], ['map','Live Map'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
+        {[['analytics','Analytics'], ['map','Dispatch status'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`], ['data','Data & help']].map(([k, l]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
@@ -201,6 +294,18 @@ const ManagerView = ({ data }) => {
 
       {tab === 'map' && <LiveMap dispatches={data.dispatches} />}
 
+      {tab === 'data' && <section className="space-y-3 rounded-xl border bg-white p-4">
+        <h3 className="font-bold">Company data</h3>
+        <p className="text-sm text-gray-600">Download a copy of the records currently loaded from the company database. This export is not a substitute for a verified database backup and restore.</p>
+        <button onClick={exportBackup} className="w-full rounded-lg bg-blue-700 p-3 font-semibold text-white">Download data backup (JSON)</button>
+        <h3 className="pt-2 font-bold">Help</h3>
+        <p className="text-sm text-gray-600">For help, contact your company manager. Include the affected batch or dispatch ID, the time, and the error shown. Do not send passwords or authentication tokens.</p>
+        <h3 className="pt-2 font-bold">Recent application errors</h3>
+        {(data.appErrors || []).length === 0 ? <p className="text-sm text-gray-500">No recorded application errors.</p> : data.appErrors.map(error => <article key={error.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs text-gray-500">{new Date(error.occurred_at).toLocaleString()} · {error.role}</p><p className="mt-1 text-sm font-semibold">{error.message}</p><p className="mt-1 text-xs text-gray-500">{error.id}</p></article>)}
+        <h3 className="pt-2 font-bold">Privacy and terms</h3>
+        <p className="text-sm text-gray-600">FlowLedger stores custody records, photographs and receiver signatures in private, company-scoped storage. Access is controlled by assigned company roles. Use the system only for authorized work and submit accurate records. This notice is a working draft and has not been legally reviewed; obtain legal approval before external onboarding.</p>
+      </section>}
+
       {tab === 'notif' && (
         <div className="space-y-3">
           <h3 className="font-bold">Notifications</h3>
@@ -231,13 +336,14 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, clearSession, completeReceipt, prepareDispatch, reportError, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const login = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
@@ -269,16 +375,18 @@ const App = () => {
       const profiles = await profileResponse.json();
       if (!profileResponse.ok) throw new Error('Could not load your FlowLedger role.');
       const profile = profiles[0];
-      const allowedRoles = ['storekeeper', 'dispatcher', 'driver', 'receiver', 'manager'];
-      if (!profile || !profile.company_id || !allowedRoles.includes(String(profile.role).toLowerCase())) {
+      if (!profile || !profile.company_id || !isAllowedFlowLedgerRole(profile.role)) {
         await fetch(`${supabaseUrl}/auth/v1/logout`, {
           method: 'POST',
           headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` }
         }).catch(() => {});
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
-      setAccessToken(session.access_token);
-      setUser({ id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id });
+      const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
+      const authSession = { accessToken: session.access_token, refreshToken: session.refresh_token };
+      await load(authSession, signedInUser);
+      setAccessToken(authSession);
+      setUser(signedInUser);
       setPassword('');
     } catch (error) {
       setAuthError(error.message || 'Sign-in failed. Try again.');
@@ -289,15 +397,10 @@ const App = () => {
   };
 
   const logout = async () => {
-    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
-    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-    if (accessToken && supabaseUrl && supabaseKey) {
-      await fetch(`${supabaseUrl}/auth/v1/logout`, {
-        method: 'POST',
-        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` }
-      }).catch(() => {});
-    }
-    setAccessToken('');
+    try { if (accessToken?.accessToken) await revokeSession(accessToken); }
+    catch (error) { console.warn('Session revocation failed:', error.message); }
+    setAccessToken(null);
+    clearSession();
     setUser(null);
     setEmail('');
     setPassword('');
@@ -332,6 +435,7 @@ const App = () => {
             </button>
           </form>
           <p className="text-blue-300 text-xs text-center mt-4">Powered by BSTM Systems • Botswana</p>
+          <p className="mx-auto mt-3 max-w-sm text-center text-xs text-blue-200">Privacy: company records, evidence photos and signatures are stored in private company-scoped storage. Terms and privacy notice are drafts pending legal review. Sign in only with an account authorized by your company.</p>
         </div>
       </div>
     );
@@ -345,7 +449,7 @@ const App = () => {
     manager:     'from-yellow-500 to-orange-500'
   };
 
-  const sharedProps = { data, save, user, addNotification };
+  const sharedProps = { data, save, user, addNotification, completeReceipt, onPrepareDispatch: prepareDispatch };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -358,11 +462,11 @@ const App = () => {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-white bg-opacity-20 px-3 py-1 rounded-full">
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-              <span className="text-xs font-semibold">Live</span>
+              <span className="text-xs font-semibold">Signed in</span>
             </div>
             <NotificationBell
               count={(data.notifications || []).filter(n => !n.read).length}
-              onClick={() => {}}
+              onClick={() => setShowNotifications(open => !open)}
             />
             <button
               onClick={logout}
@@ -375,18 +479,27 @@ const App = () => {
       </header>
 
       <main className="max-w-2xl mx-auto p-4 pb-24">
+        {showNotifications && <section className="mb-4 rounded-xl border bg-white p-4 shadow-sm" aria-label="Session alerts">
+          <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Session alerts</h2><button onClick={() => setShowNotifications(false)} className="text-sm font-semibold text-blue-700">Close</button></div>
+          {(data.notifications || []).length === 0 ? <p className="text-sm text-gray-500">No alerts in this session.</p> : (data.notifications || []).map(n => <article key={n.id} className="border-b py-2 last:border-0"><p className="text-sm font-semibold">{n.type}</p><p className="text-sm text-gray-700">{n.message}</p><p className="text-xs text-gray-500">{new Date(n.timestamp).toLocaleString()}</p></article>)}
+        </section>}
+        {loadingData && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Loading company records…</p>}
+        {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Saving to secure company storage…</p>}
+        {storageError && <div role="alert" className="mb-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><strong>Save/load error:</strong> {storageError}</div>}
+        <ErrorBoundary onError={reportError}>
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
-        {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} updateAnalytics={updateAnalytics} />}
+        {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} drivers={data.drivers || []} updateAnalytics={updateAnalytics} />}
         {user.role === 'driver'      && <DriverView      {...sharedProps} />}
         {user.role === 'receiver'    && <ReceiverView    {...sharedProps} />}
         {user.role === 'manager'     && <ManagerView     data={data} />}
+        </ErrorBoundary>
       </main>
 
       <footer className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg">
         <div className="max-w-2xl mx-auto px-4 py-3 flex justify-between items-center text-xs text-gray-500">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-            <span>Offline-ready</span>
+            <span>Server-synced records</span>
           </div>
           <div className="flex gap-3">
             <span>📦 {data.batches.length}</span>

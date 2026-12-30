@@ -1,21 +1,24 @@
 import React, { useState } from 'react';
+import { isFutureDate } from '../utils/flowledgerValidation';
 import { Truck, Clock } from 'lucide-react';
 import TrustBadge from './TrustBadge';
 
-const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) => {
+const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, drivers = [] }) => {
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
 
-  const approve = () => {
-    if (!form.trans || !form.driver || !form.vehicle || !form.exp) {
+  const approve = async () => {
+    if (!form.trans || !form.driverId || !form.vehicle || !form.exp) {
       alert('All fields required');
       return;
     }
+    if (!isFutureDate(form.exp)) { alert('Expected delivery must be in the future.'); return; }
     const updated = {
       ...sel,
       status: 'approved',
       transporter: form.trans,
-      driver: form.driver,
+      driver: drivers.find(driver => driver.id === form.driverId)?.name || '',
+      driverId: form.driverId,
       vehicle: form.vehicle,
       expectedDelivery: form.exp,
       approvedBy: user.name,
@@ -23,9 +26,9 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
       custody: 'transporter'
     };
     const updatedDispatches = data.dispatches.map(d => d.id === sel.id ? updated : d);
-    save('dispatches', updatedDispatches);
+    try { await save('dispatches', updatedDispatches); } catch (error) { alert(error.message || 'Approval could not be saved.'); return; }
     updateAnalytics(updatedDispatches);
-    addNotification('Dispatch Approved', `${sel.productName} assigned to ${form.driver}`, 'info');
+    addNotification('Dispatch Approved', `${sel.productName} assigned to ${updated.driver}`, 'info');
     alert('✅ Approved');
     setSel(null);
     setForm({});
@@ -44,11 +47,11 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
         <div className="grid grid-cols-2 gap-3 bg-green-50 p-3 rounded-lg border border-green-200">
           <div className="text-center">
             <p className="text-xs text-gray-500">Packed ✓</p>
-            <p className="text-green-600 font-semibold text-sm mt-1">Photo verified</p>
+            <p className="text-green-600 font-semibold text-sm mt-1">Photo attached</p>
           </div>
           <div className="text-center">
             <p className="text-xs text-gray-500">Sealed ✓</p>
-            <p className="text-green-600 font-semibold text-sm mt-1">Photo verified</p>
+            <p className="text-green-600 font-semibold text-sm mt-1">Photo attached</p>
           </div>
         </div>
         <input
@@ -58,13 +61,12 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
           value={form.trans || ''}
           onChange={e => setForm({...form, trans: e.target.value})}
         />
-        <input
-          type="text"
-          placeholder="Driver name *"
-          className="w-full p-3 border-2 rounded-lg"
-          value={form.driver || ''}
-          onChange={e => setForm({...form, driver: e.target.value})}
-        />
+        <label className="block text-sm font-medium text-gray-700">Assigned driver</label>
+        <select className="w-full p-3 border-2 rounded-lg" value={form.driverId || ''} onChange={e => setForm({...form, driverId:e.target.value})}>
+          <option value="">Select an active company driver *</option>
+          {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+        </select>
+        {drivers.length === 0 && <p className="text-sm text-amber-700">No driver accounts are provisioned for this company.</p>}
         <input
           type="text"
           placeholder="Vehicle ID *"

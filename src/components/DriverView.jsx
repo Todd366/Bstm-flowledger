@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isAssignedDispatch } from '../utils/flowledgerValidation';
 import { Truck } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
@@ -7,7 +8,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   const [sel, setSel] = useState(null);
   const [photo, setPhoto] = useState(null);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!photo) {
       alert('Vehicle photo required');
       return;
@@ -18,7 +19,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
       departurePhoto: photo,
       departedAt: new Date().toISOString()
     };
-    save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d));
+    try { await save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d)); } catch (error) { alert(error.message || 'Departure could not be saved.'); return; }
     addNotification('Departure Confirmed', `${sel.productName} now in transit`, 'info');
     alert('✅ Departure confirmed');
     setSel(null);
@@ -26,10 +27,9 @@ const DriverView = ({ data, save, user, addNotification }) => {
   };
 
   const mine = data.dispatches.filter(d =>
-    d.status === 'approved' && d.driver === user.name
+    d.status === 'approved' && isAssignedDispatch(d, user)
   );
-  const allApproved = data.dispatches.filter(d => d.status === 'approved');
-  const displayList = mine.length > 0 ? mine : allApproved;
+  const displayList = mine;
 
   if (sel) {
     return (
@@ -57,7 +57,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
         <TrustBadge score={user.trustScore} />
       </div>
       <h3 className="font-semibold text-gray-700">
-        {mine.length > 0 ? 'My Assigned Deliveries' : 'All Approved Deliveries'}
+        My Assigned Deliveries
       </h3>
       {displayList.length === 0 ? (
         <div className="text-center py-12">

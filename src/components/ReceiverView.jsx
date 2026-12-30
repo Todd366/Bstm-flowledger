@@ -1,78 +1,76 @@
 import React, { useState } from 'react';
+import { isPositiveWholeNumber } from '../utils/flowledgerValidation';
 import { CheckCircle } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
+import SignaturePad from './SignaturePad';
 import { sendElosEvent } from '../utils/elosEvents';
 
-const ReceiverView = ({ data, save, user, addNotification }) => {
+const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) => {
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
+  const [signatureData, setSignatureData] = useState(null);
 
-  const complete = () => {
-    if (!photos.received || !form.qty || !form.cond) {
+  const complete = async () => {
+    if (!photos.received || !form.qty || !form.cond || !signatureData) {
       alert('Complete all required fields');
       return;
     }
     const dispatch = data.dispatches.find(d => d.id === sel);
-    const mismatch = parseInt(form.qty) !== dispatch.quantity;
+    const receivedQuantity = Number(form.qty);
+    if (!isPositiveWholeNumber(receivedQuantity)) { alert('Enter a whole received quantity greater than zero.'); return; }
+    if (!dispatch) { alert('This dispatch is no longer available. Reload the records.'); return; }
+    const mismatch = receivedQuantity !== dispatch.quantity;
     const damaged = form.cond === 'damaged';
+    let incident = null;
 
     if (mismatch || damaged) {
-      if (!photos.damage) {
-        alert('Damage/discrepancy photo required');
+      if (!photos.damage || !form.reason) {
+        alert('A damage/discrepancy photo and reason are required.');
         return;
       }
-      const incident = {
-        id: `INC-${Date.now()}`,
+      incident = {
+        id: `INC-${crypto.randomUUID()}`,
         dispatchId: dispatch.id,
         type: damaged ? 'damage' : 'mismatch',
         quantityExpected: dispatch.quantity,
-        quantityReceived: parseInt(form.qty),
+        quantityReceived: receivedQuantity,
         condition: form.cond,
         reason: form.reason,
         photos,
         reportedBy: user.name,
         reportedAt: new Date().toISOString(),
-        custodyAtIncident: dispatch.custody
+        custodyAtIncident: dispatch.custody,
+        batchId: dispatch.batchId
       };
-      save('incidents', [...data.incidents, incident]);
-      sendElosEvent('INCIDENT_REPORTED', incident.id, {
-        dispatchId: incident.dispatchId,
-        type: incident.type,
-        quantityExpected: incident.quantityExpected,
-        quantityReceived: incident.quantityReceived,
-        condition: incident.condition,
-        reason: incident.reason,
-      });
-      addNotification(
-        'Incident Reported',
-        `${dispatch.productName}: ${form.reason || 'discrepancy detected'}`,
-        'critical'
-      );
     }
 
     const receipt = {
-      id: `REC-${Date.now()}`,
+      id: `REC-${crypto.randomUUID()}`,
       dispatchId: dispatch.id,
-      quantityReceived: parseInt(form.qty),
+      quantityReceived: receivedQuantity,
       condition: form.cond,
       photos,
+      signatureData,
+      batchId: dispatch.batchId,
       receivedBy: user.name,
       receivedAt: new Date().toISOString(),
       hasIncident: mismatch || damaged
     };
 
-    save('receipts', [...data.receipts, receipt]);
+    try { await completeReceipt({ receipt, incident: mismatch || damaged ? incident : null }); }
+    catch (error) { alert(error.message || 'Receipt completion failed.'); return; }
+    if (incident) {
+      sendElosEvent('INCIDENT_REPORTED', incident.id, { dispatchId: incident.dispatchId, type: incident.type, quantityExpected: incident.quantityExpected, quantityReceived: incident.quantityReceived, condition: incident.condition, reason: incident.reason });
+      addNotification('Incident Reported', `${dispatch.productName}: ${form.reason || 'discrepancy detected'}`, 'critical');
+    }
     sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
       dispatchId: receipt.dispatchId,
       quantityReceived: receipt.quantityReceived,
       condition: receipt.condition,
       hasIncident: receipt.hasIncident,
     });
-    save('dispatches', data.dispatches.map(d =>
-      d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver' } : d
-    ));
 
     if (!mismatch && !damaged) {
       addNotification('Receipt Complete', `${dispatch.productName} received clean`, 'success');
@@ -82,14 +80,16 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
     setSel(null);
     setForm({});
     setPhotos({});
+    setSignatureData(null);
   };
 
   const transit = data.dispatches.filter(d => d.status === 'in_transit');
 
   if (sel) {
     const dispatch = data.dispatches.find(d => d.id === sel);
+    if (!dispatch) return <div className="rounded-lg border bg-white p-4"><p className="text-sm text-gray-700">This delivery is no longer available for receipt.</p><button onClick={() => setSel(null)} className="mt-3 text-blue-700 font-semibold">Back to deliveries</button></div>;
     const needsEvidence = form.cond === 'damaged' ||
-      (form.qty && parseInt(form.qty) !== dispatch.quantity);
+      (form.qty && Number(form.qty) !== dispatch.quantity);
 
     return (
       <div className="space-y-4">
@@ -102,7 +102,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         <PhotoCapture label="Photo of received items *" onCapture={ph => setPhotos({...photos, received: ph})} />
         <input
           type="number"
-          placeholder="Quantity received *"
+          placeholder="Quantity received *" min="1" step="1" required
           className="w-full p-3 border-2 rounded-lg"
           value={form.qty || ''}
           onChange={e => setForm({...form, qty: e.target.value})}
@@ -135,12 +135,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
             </select>
           </>
         )}
-        <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
-          <p className="font-semibold text-sm mb-2">Digital Signature</p>
-          <div className="bg-gray-100 h-16 rounded flex items-center justify-center">
-            <p className="text-gray-500 text-sm">✓ Digitally signed by {user.name}</p>
-          </div>
-        </div>
+        <SignaturePad name={user.name} onChange={setSignatureData} />
         <div className="flex gap-3">
           <button onClick={() => { setSel(null); setForm({}); setPhotos({}); }} className="flex-1 bg-gray-200 p-3 rounded-lg font-semibold">Cancel</button>
           <button onClick={complete} className="flex-1 bg-green-600 text-white p-3 rounded-lg font-bold">Submit Receipt</button>

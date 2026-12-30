@@ -12,7 +12,8 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build"
+    "build": "react-scripts build",
+    "test": "CI=true react-scripts test --watchAll=false"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.1",
