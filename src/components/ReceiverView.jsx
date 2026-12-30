@@ -5,7 +5,7 @@ import TrustBadge from './TrustBadge';
 import SignaturePad from './SignaturePad';
 import { sendElosEvent } from '../utils/elosEvents';
 
-const ReceiverView = ({ data, save, user, addNotification }) => {
+const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) => {
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
@@ -36,9 +36,9 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         photos,
         reportedBy: user.name,
         reportedAt: new Date().toISOString(),
-        custodyAtIncident: dispatch.custody
+        custodyAtIncident: dispatch.custody,
+        batchId: dispatch.batchId
       };
-      try { await save('incidents', [...data.incidents, incident]); } catch (error) { alert(error.message || 'Incident could not be saved.'); return; }
       sendElosEvent('INCIDENT_REPORTED', incident.id, {
         dispatchId: incident.dispatchId,
         type: incident.type,
@@ -67,15 +67,14 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       hasIncident: mismatch || damaged
     };
 
-    try { await save('receipts', [...data.receipts, receipt]); } catch (error) { alert(error.message || 'Receipt could not be saved.'); return; }
+    try { await completeReceipt({ receipt, incident: mismatch || damaged ? incident : null }); }
+    catch (error) { alert(error.message || 'Receipt completion failed.'); return; }
     sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
       dispatchId: receipt.dispatchId,
       quantityReceived: receipt.quantityReceived,
       condition: receipt.condition,
       hasIncident: receipt.hasIncident,
     });
-    try { await save('dispatches', data.dispatches.map(d => d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver', receivedAt: receipt.receivedAt, receivedBy: user.name, receivedQty: receipt.quantityReceived } : d)); }
-    catch (error) { alert(error.message || 'Receipt saved, but dispatch status update failed. Contact your manager.'); return; }
 
     if (!mismatch && !damaged) {
       addNotification('Receipt Complete', `${dispatch.productName} received clean`, 'success');
