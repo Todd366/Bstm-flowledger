@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { loadFlowLedger, persistFlowLedgerCollection } from './utils/flowledgerApi';
 import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
 
 import PhotoCapture from './components/PhotoCapture';
@@ -14,64 +15,80 @@ import ReceiverView from './components/ReceiverView';
 // ─── Storage Hook ───────────────────────────────────────────────────────────
 
 const useStorage = () => {
-  const [data, setData] = useState({
-    batches: [],
-    dispatches: [],
-    receipts: [],
-    incidents: [],
-    notifications: [],
-    analytics: { transporterScores: {} },
-  });
+  const [data,setData] = useState({batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}});
+  const [syncState,setSyncState] = useState('offline');
+  const [syncError,setSyncError] = useState('');
+  const sessionRef = React.useRef(null);
 
-  const save = (key, valueOrUpdater) => {
+  const connect = async session => {
+    sessionRef.current = session;
+    setSyncState('loading');
+    setSyncError('');
+    try {
+      const remote = await loadFlowLedger(session.accessToken);
+      setData(remote);
+      setSyncState('synced');
+      return true;
+    } catch (error) {
+      sessionRef.current = null;
+      setSyncState('error');
+      setSyncError(error.message || 'Could not load company records.');
+      throw error;
+    }
+  };
+
+  const save = (key,valueOrUpdater) => {
+    let nextValue;
     setData(prev => {
-      const value = typeof valueOrUpdater === 'function'
-        ? valueOrUpdater(prev[key])
-        : valueOrUpdater;
-      const updated = { ...prev, [key]: value };
-      try { localStorage.setItem('flowledger_v3', JSON.stringify(updated)); } catch (e) {}
-      return updated;
+      nextValue = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev[key]) : valueOrUpdater;
+      return {...prev,[key]:nextValue};
     });
+    if (['batches','dispatches','incidents','receipts'].includes(key)) {
+      const session = sessionRef.current;
+      if (!session) {
+        setSyncState('error');
+        setSyncError('Not connected to the company database. Sign in again before saving.');
+        return false;
+      }
+      setSyncState('saving');
+      setSyncError('');
+      Promise.resolve().then(() => persistFlowLedgerCollection(key,nextValue,session))
+        .then(() => setSyncState('synced'))
+        .catch(error => {
+          setSyncState('error');
+          setSyncError(error.message || 'Server save failed. The record may not be saved remotely.');
+        });
+    }
+    return true;
   };
 
-  const addNotification = (type, message, severity = 'info') => {
-    const n = { id: Date.now(), type, message, severity, timestamp: new Date().toISOString(), read: false };
-    save('notifications', prev => [n, ...(prev || [])].slice(0, 50));
+  const addNotification = (type,message,severity='info') => {
+    const n={id:Date.now(),type,message,severity,timestamp:new Date().toISOString(),read:false};
+    setData(prev=>({...prev,notifications:[n,...(prev.notifications||[])].slice(0,50)}));
   };
 
-  const updateAnalytics = (dispatchesOverride) => {
-    const dispatches = dispatchesOverride || data.dispatches;
-    const scores = {};
-    dispatches.forEach(d => {
-      if (d.transporter) {
-        if (!scores[d.transporter]) scores[d.transporter] = { total: 0, incidents: 0 };
+  const updateAnalytics = dispatchesOverride => {
+    const dispatches=dispatchesOverride||data.dispatches;
+    const scores={};
+    dispatches.forEach(d=>{
+      if(d.transporter){
+        if(!scores[d.transporter]) scores[d.transporter]={total:0,incidents:0};
         scores[d.transporter].total++;
       }
     });
-    data.incidents.forEach(inc => {
-      const d = dispatches.find(x => x.id === inc.dispatchId);
-      if (d?.transporter && scores[d.transporter]) scores[d.transporter].incidents++;
+    data.incidents.forEach(inc=>{
+      const d=dispatches.find(x=>x.id===inc.dispatchId);
+      if(d?.transporter&&scores[d.transporter]) scores[d.transporter].incidents++;
     });
-    Object.keys(scores).forEach(t => {
-      scores[t].trustScore = scores[t].total > 0
-        ? Math.round(((scores[t].total - scores[t].incidents) / scores[t].total) * 100)
-        : 100;
+    Object.keys(scores).forEach(t=>{
+      scores[t].trustScore=scores[t].total?Math.round(((scores[t].total-scores[t].incidents)/scores[t].total)*100):100;
     });
-    save('analytics', { ...data.analytics, transporterScores: scores });
+    setData(prev=>({...prev,analytics:{...prev.analytics,transporterScores:scores}}));
   };
 
-  useEffect(() => {
-    try {
-      const s = localStorage.getItem('flowledger_v3');
-      if (s) setData(prev => ({ ...prev, ...JSON.parse(s) }));
-    } catch (e) {
-      console.warn('Failed to load saved data:', e);
-    }
-  }, []);
-
-  return { data, save, addNotification, updateAnalytics };
+  const disconnect=()=>{sessionRef.current=null;setData({batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}});setSyncState('offline');setSyncError('');};
+  return {data,save,addNotification,updateAnalytics,connect,disconnect,syncState,syncError};
 };
-
 // ─── Manager View ────────────────────────────────────────────────────────────
 
 const ManagerView = ({ data }) => {
