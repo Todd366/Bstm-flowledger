@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isAssignedDispatch } from '../utils/flowledgerValidation';
 import { Truck } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
@@ -26,7 +27,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   };
 
   const mine = data.dispatches.filter(d =>
-    d.status === 'approved' && d.driverId === user.id
+    d.status === 'approved' && isAssignedDispatch(d, user)
   );
   const displayList = mine;
 
