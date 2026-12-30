@@ -123,6 +123,11 @@ async function resolvePhotoSet(photos, token) {
   return resolved;
 }
 
+export async function revokeSession(token) {
+  if (!token) return;
+  await api('/auth/v1/logout', token, { method: 'POST' });
+}
+
 export async function loadCompanyData({ token }) {
   const tables = ['fl_batches','fl_dispatches','fl_receipts','fl_incidents'];
   const results = await Promise.all(tables.map(table =>
