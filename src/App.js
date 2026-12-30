@@ -318,6 +318,7 @@ const App = () => {
   const [accessToken, setAccessToken] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const login = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
@@ -442,11 +443,11 @@ const App = () => {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-white bg-opacity-20 px-3 py-1 rounded-full">
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-              <span className="text-xs font-semibold">Live</span>
+              <span className="text-xs font-semibold">Connected</span>
             </div>
             <NotificationBell
               count={(data.notifications || []).filter(n => !n.read).length}
-              onClick={() => {}}
+              onClick={() => setShowNotifications(open => !open)}
             />
             <button
               onClick={logout}
@@ -459,6 +460,10 @@ const App = () => {
       </header>
 
       <main className="max-w-2xl mx-auto p-4 pb-24">
+        {showNotifications && <section className="mb-4 rounded-xl border bg-white p-4 shadow-sm" aria-label="Session alerts">
+          <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Session alerts</h2><button onClick={() => setShowNotifications(false)} className="text-sm font-semibold text-blue-700">Close</button></div>
+          {(data.notifications || []).length === 0 ? <p className="text-sm text-gray-500">No alerts in this session.</p> : (data.notifications || []).map(n => <article key={n.id} className="border-b py-2 last:border-0"><p className="text-sm font-semibold">{n.type}</p><p className="text-sm text-gray-700">{n.message}</p><p className="text-xs text-gray-500">{new Date(n.timestamp).toLocaleString()}</p></article>)}
+        </section>}
         {loadingData && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Loading company records…</p>}
         {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Saving to secure company storage…</p>}
         {storageError && <div role="alert" className="mb-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><strong>Save/load error:</strong> {storageError}</div>}
