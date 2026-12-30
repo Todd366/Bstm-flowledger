@@ -1,6 +1,6 @@
 # FlowLedger-Ω Enterprise Edition
 
-Status: [DEPLOYED] — accessible <url>; tested end-to-end.
+Status: [PROTOTYPE] — build verified; end-to-end cross-device operation not yet verified.
 
 **Modern, scalable supply chain custody management system with real-time tracking, AI-powered analytics, and enterprise-grade subscription management.**
 
