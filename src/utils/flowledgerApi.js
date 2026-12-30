@@ -63,7 +63,15 @@ async function storeEvidence(photo, { token, companyId, recordId, kind, user, ba
       taken_by: user.name, path
     })
   });
-  return { id: photo.id, timestamp: photo.timestamp, path, sha256: digest, bytes: blob.size };
+  return { id: photo.id, timestamp: photo.timestamp, path, sha256: digest, bytes: blob.size, signedUrl: await signedEvidenceUrl(path, token) };
+}
+
+function stripSignedUrls(value) {
+  if (Array.isArray(value)) return value.map(stripSignedUrls);
+  if (!value || typeof value !== 'object') return value;
+  const clean = {};
+  Object.entries(value).forEach(([key, item]) => { if (key !== 'signedUrl') clean[key] = stripSignedUrls(item); });
+  return clean;
 }
 
 async function storePhotoSet(photos, context) {
@@ -164,7 +172,7 @@ export async function prepareDispatchWorkflow({ dispatch, token, user }) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_dispatch: {
       id: dispatch.id, batch_id: dispatch.batchId, quantity: dispatch.quantity,
-      prepared_by: user.name, prepared_at: dispatch.preparedAt, photos
+      prepared_by: user.name, prepared_at: dispatch.preparedAt, photos: stripSignedUrls(photos)
     } })
   });
   return { ...dispatch, photos, custody: 'company' };
@@ -181,14 +189,14 @@ export async function persistReceiptWorkflow({ receipt, incident, token, user })
     quantity_received: receipt.quantityReceived, condition: receipt.condition,
     received_by: receipt.receivedBy, received_at: receipt.receivedAt,
     has_incident: Boolean(receipt.hasIncident), signature_path: signaturePath,
-    signed_at: receipt.receivedAt, photos: receiptPhotos
+    signed_at: receipt.receivedAt, photos: stripSignedUrls(receiptPhotos)
   };
   const incidentPayload = incident ? {
     id: incident.id, batch_id: incident.batchId, dispatch_id: incident.dispatchId,
     type: incident.type, qty_expected: incident.quantityExpected, qty_received: incident.quantityReceived,
     condition: incident.condition, reason: incident.reason || null,
     custody_at_incident: incident.custodyAtIncident || null,
-    reported_by: incident.reportedBy, reported_at: incident.reportedAt, photos: incidentPhotos
+    reported_by: incident.reportedBy, reported_at: incident.reportedAt, photos: stripSignedUrls(incidentPhotos)
   } : null;
   await api('/rest/v1/rpc/fl_complete_receipt', token, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -212,7 +220,7 @@ export async function persistCollection(key, records, { token, user, previousRec
       rows.push({
         id: item.id, company_id: companyId, product: item.productName, supplier: item.supplier || 'Unknown',
         quantity: Number(item.quantity), remaining_quantity: Number(item.remainingQuantity ?? item.quantity), unit_cost: Number(item.unitCost || 0), created_by: user.name,
-        created_at: item.createdAt || new Date().toISOString(), intake_photos: photos,
+        created_at: item.createdAt || new Date().toISOString(), intake_photos: stripSignedUrls(photos),
         status: item.status || 'in_storage', custody: item.custody || 'company', updated_at: new Date().toISOString()
       });
     }
@@ -240,7 +248,7 @@ export async function persistCollection(key, records, { token, user, previousRec
         transporter:item.transporter || null, driver:item.driver || null, driver_id:item.driverId || null,
         vehicle:item.vehicle || null, expected_at:item.expectedDelivery || null, departed_at:item.departedAt || null,
         departed_by:item.departedBy || (item.departedAt ? user.name : null),
-        photos:{...photos,...departurePhotos}, updated_at:new Date().toISOString()
+        photos:stripSignedUrls({ ...photos, ...departurePhotos }), updated_at:new Date().toISOString()
       };
       if (!old) {
         await api('/rest/v1/fl_dispatches', token, {
@@ -283,7 +291,7 @@ export async function persistCollection(key, records, { token, user, previousRec
         id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
         quantity_received:Number(item.quantityReceived), condition:item.condition, received_by:item.receivedBy,
         received_at:item.receivedAt, has_incident:Boolean(item.hasIncident), signature_path:signaturePath,
-        signed_by:signaturePath ? user.id : null, signed_at:signaturePath ? item.receivedAt : null, photos
+        signed_by:signaturePath ? user.id : null, signed_at:signaturePath ? item.receivedAt : null, photos:stripSignedUrls(photos)
       });
     }
     const previousIds = new Set((previousRecords || []).map(item => item.id));
@@ -303,7 +311,7 @@ export async function persistCollection(key, records, { token, user, previousRec
         type:item.type, qty_expected:item.quantityExpected, qty_received:item.quantityReceived,
         condition:item.condition, reason:item.reason || null, custody_at_incident:item.custodyAtIncident || null,
         reported_by:item.reportedBy || user.name, reported_at:item.reportedAt || new Date().toISOString(),
-        photos, updated_at:new Date().toISOString()
+        photos:stripSignedUrls(photos), updated_at:new Date().toISOString()
       });
     }
     const previousIds = new Set((previousRecords || []).map(item => item.id));
