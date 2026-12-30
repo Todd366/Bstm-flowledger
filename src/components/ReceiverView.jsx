@@ -26,7 +26,8 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         alert('Damage/discrepancy photo required');
         return;
       }
-      incident = {
+      const existingIncident = data.incidents.find(i => i.dispatchId === dispatch.id);
+      incident = existingIncident || {
         id: `INC-${dispatch.id}`,
         dispatchId: dispatch.id,
         type: damaged ? 'damage' : 'mismatch',
@@ -39,11 +40,14 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         reportedAt: new Date().toISOString(),
         custodyAtIncident: dispatch.custody
       };
-      const incidentSaved = await save('incidents', [...data.incidents, incident]);
-      if (!incidentSaved) { alert('Incident evidence was not saved. Do not submit again until sync is restored.'); return; }
+      if (!existingIncident) {
+        const incidentSaved = await save('incidents', [...data.incidents, incident]);
+        if (!incidentSaved) { alert('Incident evidence was not saved. Do not submit again until sync is restored.'); return; }
+      }
     }
 
-    const receipt = {
+    const existingReceipt = data.receipts.find(r => r.dispatchId === dispatch.id);
+    const receipt = existingReceipt || {
       id: `REC-${dispatch.id}`,
       dispatchId: dispatch.id,
       quantityReceived: parseInt(form.qty),
@@ -55,8 +59,10 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       signature
     };
 
-    const receiptSaved = await save('receipts', [...data.receipts, receipt]);
-    if (!receiptSaved) { alert('Receipt was not saved. Check the sync message and retry.'); return; }
+    if (!existingReceipt) {
+      const receiptSaved = await save('receipts', [...data.receipts, receipt]);
+      if (!receiptSaved) { alert('Receipt was not saved. Check the sync message and retry.'); return; }
+    }
     const dispatchSaved = await save('dispatches', data.dispatches.map(d =>
       d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver', receivedAt: receipt.receivedAt, receivedBy: user.name, quantityReceived: receipt.quantityReceived } : d
     ));
