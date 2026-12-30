@@ -20,6 +20,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
         video: { facingMode: 'environment' },
       });
 
+      if (!videoRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
@@ -173,18 +174,6 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
             <Camera className="inline mr-2" size={18} />
             {error ? 'Retry' : isStarting ? 'Starting...' : isReady ? 'Take Photo' : 'Start Camera'}
           </button>
-
-          {error && (
-            <button
-              onClick={() => {
-                setError(null);
-                startCamera();
-              }}
-              className="w-full bg-yellow-600 text-white p-2 rounded mt-2"
-            >
-              Retry Camera
-            </button>
-          )}
 
           <p className="text-xs text-center text-gray-500">
             {label} {required && <span className="text-red-500">*</span>}
