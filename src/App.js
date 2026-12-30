@@ -213,7 +213,7 @@ const ManagerView = ({ data }) => {
       <h2 className="text-2xl font-bold">Manager Dashboard</h2>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {[['analytics','Analytics'], ['map','Live Map'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
+        {[['analytics','Analytics'], ['map','Shipments'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`]].map(([k, l]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
