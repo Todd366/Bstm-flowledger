@@ -2,7 +2,9 @@
 
 **Purpose:** company-scoped custody tracking for goods from intake through dispatch, transport and signed receipt.
 
-**Release state:** implementation in progress. A preview build has been produced, but the application is not yet end-to-end verified and must not be described as production-ready.
+**Release state:** implementation branch build and unit checks pass. The live production version has not been updated, and the application is not yet end-to-end verified or production-ready.
+
+**CI:** 4 validation unit tests passed and the optimized React production build passed on commit `30b292b3f72dea23d98226fb2740d23abf4cdd15`.
 
 ## Current workflow
 
