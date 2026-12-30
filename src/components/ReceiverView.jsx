@@ -43,25 +43,12 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
         custodyAtIncident: dispatch.custody,
         batchId: dispatch.batchId
       };
-      sendElosEvent('INCIDENT_REPORTED', incident.id, {
-        dispatchId: incident.dispatchId,
-        type: incident.type,
-        quantityExpected: incident.quantityExpected,
-        quantityReceived: incident.quantityReceived,
-        condition: incident.condition,
-        reason: incident.reason,
-      });
-      addNotification(
-        'Incident Reported',
-        `${dispatch.productName}: ${form.reason || 'discrepancy detected'}`,
-        'critical'
-      );
     }
 
     const receipt = {
       id: `REC-${crypto.randomUUID()}`,
       dispatchId: dispatch.id,
-      quantityReceived: parseInt(form.qty),
+      quantityReceived: receivedQuantity,
       condition: form.cond,
       photos,
       signatureData,
@@ -73,6 +60,10 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
 
     try { await completeReceipt({ receipt, incident: mismatch || damaged ? incident : null }); }
     catch (error) { alert(error.message || 'Receipt completion failed.'); return; }
+    if (incident) {
+      sendElosEvent('INCIDENT_REPORTED', incident.id, { dispatchId: incident.dispatchId, type: incident.type, quantityExpected: incident.quantityExpected, quantityReceived: incident.quantityReceived, condition: incident.condition, reason: incident.reason });
+      addNotification('Incident Reported', `${dispatch.productName}: ${form.reason || 'discrepancy detected'}`, 'critical');
+    }
     sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
       dispatchId: receipt.dispatchId,
       quantityReceived: receipt.quantityReceived,
