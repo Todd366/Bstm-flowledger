@@ -110,3 +110,7 @@ CREATE POLICY flowledger_evidence_update ON storage.objects FOR UPDATE TO authen
   WITH CHECK (bucket_id='flowledger-evidence' AND (storage.foldername(name))[1]=public.fl_company_id());
 CREATE POLICY flowledger_evidence_delete ON storage.objects FOR DELETE TO authenticated
   USING (bucket_id='flowledger-evidence' AND (storage.foldername(name))[1]=public.fl_company_id());
+
+-- Supabase default grants are broad; explicitly remove anonymous table access.
+REVOKE ALL ON TABLE public.fl_batches,public.fl_dispatches,public.fl_incidents,public.fl_receipts,public.fl_photos FROM anon;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.fl_batches,public.fl_dispatches,public.fl_incidents,public.fl_receipts,public.fl_photos TO authenticated;
