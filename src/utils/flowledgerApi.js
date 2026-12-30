@@ -42,7 +42,8 @@ async function storeEvidence(photo, { token, companyId, recordId, kind, user, ba
   const blob = dataUrlBlob(photo.data);
   const digest = await sha256(blob);
   const safeId = String(photo.id || crypto.randomUUID()).replace(/[^a-zA-Z0-9-]/g, '');
-  const path = `${companyId}/${recordId}/${kind}-${safeId}.jpg`;
+  const extension = blob.type === 'image/png' ? 'png' : 'jpg';
+  const path = `${companyId}/${recordId}/${kind}-${safeId}.${extension}`;
   const upload = await fetch(`${API_URL}/storage/v1/object/${BUCKET}/${path}`, {
     method: 'POST',
     headers: headers(token, { 'Content-Type': blob.type, 'x-upsert': 'true' }),
@@ -115,6 +116,11 @@ export async function loadCompanyData({ token }) {
   };
 }
 
+export async function persistSignature(dataUrl, context) {
+  const stored = await storeEvidence({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), data: dataUrl }, { ...context, kind: 'receiver-signature' });
+  return stored.path;
+}
+
 export async function persistCollection(key, records, { token, user }) {
   const companyId = user.companyId;
   if (!companyId) throw new Error('Your account has no company assignment.');
@@ -157,11 +163,12 @@ export async function persistCollection(key, records, { token, user }) {
     const rows = [];
     for (const item of records) {
       const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      const signaturePath = item.signatureData ? await persistSignature(item.signatureData, { token, companyId, recordId:item.id, user, batchId:item.batchId }) : item.signaturePath || null;
       rows.push({
         id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
         quantity_received:Number(item.quantityReceived), condition:item.condition, received_by:item.receivedBy,
-        received_at:item.receivedAt, has_incident:Boolean(item.hasIncident), signature_path:item.signaturePath || null,
-        signed_by:item.signaturePath ? user.id : null, signed_at:item.signaturePath ? item.receivedAt : null, photos
+        received_at:item.receivedAt, has_incident:Boolean(item.hasIncident), signature_path:signaturePath,
+        signed_by:signaturePath ? user.id : null, signed_at:signaturePath ? item.receivedAt : null, photos
       });
     }
     if (rows.length) await api('/rest/v1/fl_receipts?on_conflict=id', token, {
