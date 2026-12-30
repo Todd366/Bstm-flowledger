@@ -23,7 +23,7 @@ const AnalyticsDashboard = ({ data }) => {
         <div className="bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-xl p-5 shadow-lg">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs opacity-90">Total Inventory</p>
+              <p className="text-xs opacity-90">Batches</p>
               <p className="text-3xl font-bold">{totalBatches}</p>
               <p className="text-sm mt-1">P {totalValue.toLocaleString()}</p>
             </div>
@@ -55,7 +55,7 @@ const AnalyticsDashboard = ({ data }) => {
         <div className="bg-gradient-to-br from-red-600 to-red-700 text-white rounded-xl p-5 shadow-lg">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs opacity-90">Total Loss</p>
+              <p className="text-xs opacity-90">Quantity Variance</p>
               <p className="text-3xl font-bold">P {lossValue.toLocaleString()}</p>
               <p className="text-sm mt-1">{data.incidents.length} incidents</p>
             </div>
@@ -104,18 +104,18 @@ const AnalyticsDashboard = ({ data }) => {
         )}
       </div>
 
-      {/* Money Saved Banner */}
+      {/* Transparent valuation note */}
       <div className="bg-gradient-to-r from-orange-500 to-amber-600 text-white rounded-xl p-6 shadow-lg">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-xl font-bold flex items-center gap-2">
               <DollarSign className="w-6 h-6" />
-              Estimated Savings
+              Documented Quantity Variance
             </h3>
-            <p className="text-3xl font-bold mt-2">P {lossValue > 0 ? (lossValue * 3).toLocaleString() : '0'}</p>
+            <p className="text-3xl font-bold mt-2">P {lossValue.toLocaleString()}</p>
           </div>
           <p className="text-sm opacity-90 max-w-xs">
-            Prevented losses through photo evidence & accountability
+            Calculated from recorded quantity shortfalls and unit costs. Damage without a recorded quantity shortfall is not included.
           </p>
         </div>
       </div>
