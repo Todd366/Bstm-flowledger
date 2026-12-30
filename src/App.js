@@ -29,7 +29,7 @@ const useStorage = () => {
     syncErrorRef.current = false;
     setSyncError('');
     try {
-      const remote = await loadFlowLedger(session.accessToken);
+      const remote = await loadFlowLedger(session);
       dataRef.current = remote;
       setData(remote);
       setSyncState('synced');
@@ -342,7 +342,7 @@ const App = () => {
         throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
       }
       const nextUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
-      await connect({ accessToken: session.access_token, userId: session.user.id, companyId: profile.company_id });
+      await connect({ accessToken: session.access_token, refreshToken: session.refresh_token, expiresAt: Date.now() + Number(session.expires_in || 3600) * 1000, userId: session.user.id, companyId: profile.company_id });
       setAccessToken(session.access_token);
       setUser(nextUser);
       setPassword('');
