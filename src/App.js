@@ -239,7 +239,7 @@ const ManagerView = ({ data }) => {
       <h2 className="text-2xl font-bold">Manager Dashboard</h2>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {[['analytics','Analytics'], ['map','Live Map'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`], ['data','Data & help']].map(([k, l]) => (
+        {[['analytics','Analytics'], ['map','Dispatch status'], ['notif', `Alerts${unread > 0 ? ` (${unread})` : ''}`], ['data','Data & help']].map(([k, l]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
@@ -458,7 +458,7 @@ const App = () => {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-white bg-opacity-20 px-3 py-1 rounded-full">
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-              <span className="text-xs font-semibold">Connected</span>
+              <span className="text-xs font-semibold">Signed in</span>
             </div>
             <NotificationBell
               count={(data.notifications || []).filter(n => !n.read).length}
