@@ -8,7 +8,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
 
-  const createBatch = () => {
+  const createBatch = async () => {
     if (!photos.doc || !photos.items || !form.name || !form.qty) {
       alert('Missing required fields or photos');
       return;
@@ -29,7 +29,8 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       status: 'in_storage',
       custody: 'company'
     };
-    save('batches', [...data.batches, batch]);
+    const saved = await save('batches', [...data.batches, batch]);
+    if (!saved) { alert('Batch was not saved to the company database. Check the sync message and retry.'); return; }
     addNotification('Batch Created', `${form.name} — ${form.qty} units added`, 'success');
     alert('✅ Batch created');
     setView('home');
@@ -37,7 +38,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
     setPhotos({});
   };
 
-  const prepareDispatch = (batch) => {
+  const prepareDispatch = async (batch) => {
     if (!photos.packed || !photos.sealed || !form.qty) {
       alert('Missing required fields or photos');
       return;
@@ -57,10 +58,10 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       preparedAt: new Date().toISOString(),
       status: 'pending_approval'
     };
-    save('dispatches', [...data.dispatches, dispatch]);
-    save('batches', data.batches.map(b =>
-      b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b
-    ));
+    const dispatchSaved = await save('dispatches', [...data.dispatches, dispatch]);
+    if (!dispatchSaved) { alert('Dispatch was not saved. Check the sync message and retry.'); return; }
+    const batchSaved = await save('batches', data.batches.map(b => b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b));
+    if (!batchSaved) { alert('Dispatch was saved, but the batch status update failed. Do not create another dispatch; contact the manager.'); return; }
     addNotification('Dispatch Prepared', `${batch.productName} ready for approval`, 'info');
     alert('✅ Dispatch prepared');
     setView('home');
