@@ -1,5 +1,5 @@
 import React from 'react';
-import { Map, Truck } from 'lucide-react';
+import { Truck } from 'lucide-react';
 
 const LiveMap = ({ dispatches }) => {
   const inTransit = dispatches.filter(d => d.status === 'in_transit');
@@ -8,7 +8,7 @@ const LiveMap = ({ dispatches }) => {
     <div className="bg-gradient-to-br from-blue-50 to-green-50 rounded-xl p-6 border border-blue-100 shadow-sm">
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-lg font-bold flex items-center gap-2">
-          <Map className="w-5 h-5 text-blue-600" />
+          <Truck className="w-5 h-5 text-blue-600" />
           In-Transit Shipments
         </h3>
         <span className="bg-green-600 text-white text-xs px-3 py-1 rounded-full font-medium animate-pulse">
@@ -23,7 +23,7 @@ const LiveMap = ({ dispatches }) => {
         </div>
       ) : (
         <div className="space-y-4">
-          {inTransit.map((d, i) => (
+          {inTransit.map(d => (
             <div key={d.id} className="bg-white rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-3">
@@ -38,7 +38,7 @@ const LiveMap = ({ dispatches }) => {
                 <div className="text-right">
                   <p className="text-xs text-gray-500">ETA</p>
                   <p className="text-sm font-semibold text-blue-700">
-                    {new Date(d.expectedDelivery).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {d.expectedDelivery ? new Date(d.expectedDelivery).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Not set'}
                   </p>
                 </div>
               </div>
