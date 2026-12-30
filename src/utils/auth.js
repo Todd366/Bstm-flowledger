@@ -25,25 +25,8 @@ export const AuthService = {
     return email && ValidationUtils.isValidEmail(email);
   },
 
-  // Login user
-  login: (pin) => {
-    if (!ValidationUtils.isValidPin(pin)) {
-      ErrorHandler.warn('Invalid PIN format');
-      return null;
-    }
-
-    const users = StorageUtils.getItem(KEYS.APP_DATA, {})?.users || CONFIG.DEMO_USERS;
-    const user = users.find(u => u.pin === pin);
-
-    if (user) {
-      ErrorHandler.info('User login successful', user.name);
-      StorageUtils.setItem('flowledger_current_user', user);
-      return user;
-    }
-
-    ErrorHandler.warn('Failed login attempt with PIN', pin);
-    return null;
-  },
+  // PIN authentication is retired; sign-in is handled by Supabase Auth in App.js.
+  login: () => null,
 
   // Logout user
   logout: () => {

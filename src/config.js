@@ -84,12 +84,6 @@ export const CONFIG = {
     RETRY_DELAY: 1000
   },
 
-  // Admin configuration
-  ADMIN: {
-    EMAIL: 'bstm366@gmail.com',
-    SECRET_KEY: 'flowledger-omega-2026-myrah-78355551'
-  },
-
   // Validation rules
   VALIDATION: {
     PIN_LENGTH: 4,
@@ -110,14 +104,7 @@ export const CONFIG = {
     ENABLE_INCIDENT_TRACKING: true
   },
 
-  // Demo credentials
-  DEMO_USERS: [
-    { id: 1, name: 'John Keeper', role: 'storekeeper', pin: '1111', company: 'Demo Co', trustScore: 98 },
-    { id: 2, name: 'Mary Dispatch', role: 'dispatcher', pin: '2222', company: 'Demo Co', trustScore: 95 },
-    { id: 3, name: 'Peter Driver', role: 'driver', pin: '3333', company: 'Demo Co', trustScore: 92 },
-    { id: 4, name: 'Sarah Receiver', role: 'receiver', pin: '4444', company: 'Demo Co', trustScore: 96 },
-    { id: 5, name: 'Owner Boss', role: 'manager', pin: '5555', company: 'Demo Co', trustScore: 100 }
-  ]
+
 };
 
 export default CONFIG;

@@ -70,18 +70,9 @@ npm run build
 
 ## 🔐 Access Credentials
 
-### Demo Users (For Testing)
-| Role | Name | PIN | Features |
-|------|------|-----|----------|
-| Storekeeper | John Keeper | 1111 | Create batches, prepare dispatch |
-| Dispatcher | Mary Dispatch | 2222 | Approve dispatch, assign transporter |
-| Driver | Peter Driver | 3333 | Confirm departure |
-| Receiver | Sarah Receiver | 4444 | Complete receipt |
-| Manager | Owner Boss | 5555 | Full analytics, reports |
+### Authentication
 
-### Admin Access (Email Gate)
-- **Email**: bstm366@gmail.com
-- **Secret Key**: flowledger-omega-2026-myrah-78355551
+FlowLedger uses Supabase Auth email/password sign-in. Access requires an active company role in `public.fl_profiles`. Demo PINs and client-side master-key access are disabled.
 
 ## 📁 Project Structure
 
@@ -148,7 +139,7 @@ FEATURES: {
 ## 🎯 Usage Guide
 
 ### For Storekeepers
-1. Login with PIN: 1111
+1. Sign in with your assigned FlowLedger account
 2. Click "New Intake"
 3. Capture supplier document photo
 4. Enter product details
@@ -156,7 +147,7 @@ FEATURES: {
 6. Submit batch
 
 ### For Managers
-1. Login with PIN: 5555
+1. Login with PIN: [retired demo PIN]
 2. View Analytics Dashboard
 3. Monitor Live Tracking
 4. Review Incidents
