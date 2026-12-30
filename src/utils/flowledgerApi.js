@@ -50,7 +50,7 @@ async function sha256(blob) {
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function storeEvidence(photo, { token, companyId, recordId, kind, user, batchId }) {
+async function storeEvidence(photo, { token, companyId, recordId, kind, user, batchId, dispatchId }) {
   if (!photo?.data) return photo;
   const blob = dataUrlBlob(photo.data);
   const digest = await sha256(blob);
@@ -71,7 +71,7 @@ async function storeEvidence(photo, { token, companyId, recordId, kind, user, ba
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify({
-      id: metadataId, company_id: companyId, batch_id: batchId || null,
+      id: metadataId, company_id: companyId, batch_id: batchId || null, record_id: recordId, dispatch_id: dispatchId || null,
       kind, sha256: digest, bytes: blob.size, taken_at: photo.timestamp || new Date().toISOString(),
       taken_by: user.name, path
     })
@@ -198,7 +198,7 @@ export async function persistSignature(dataUrl, context) {
 
 export async function prepareDispatchWorkflow({ dispatch, token, user }) {
   const photos = await storePhotoSet(dispatch.photos || {}, {
-    token, companyId: user.companyId, recordId: dispatch.id, user, batchId: dispatch.batchId
+    token, companyId: user.companyId, recordId: dispatch.id, user, batchId: dispatch.batchId, dispatchId: dispatch.id
   });
   await api('/rest/v1/rpc/fl_prepare_dispatch', token, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -211,7 +211,7 @@ export async function prepareDispatchWorkflow({ dispatch, token, user }) {
 }
 
 export async function persistReceiptWorkflow({ receipt, incident, token, user }) {
-  const context = { token, companyId: user.companyId, user, batchId: receipt.batchId };
+  const context = { token, companyId: user.companyId, user, batchId: receipt.batchId, dispatchId: receipt.dispatchId };
   const receiptPhotos = await storePhotoSet(receipt.photos || {}, { ...context, recordId: receipt.id });
   const signaturePath = await persistSignature(receipt.signatureData, { ...context, recordId: receipt.id });
   const signatureSignedUrl = await signedEvidenceUrl(signaturePath, token);
@@ -268,9 +268,9 @@ export async function persistCollection(key, records, { token, user, previousRec
       const old = previous.get(item.id);
       const photos = old
         ? (item.photos || {})
-        : await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+        : await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId, dispatchId:item.id });
       const departurePhotos = item.departurePhoto && item.departurePhoto.data
-        ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId:item.id, user, batchId:item.batchId })
+        ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId:item.id, user, batchId:item.batchId, dispatchId:item.id })
         : {};
       item.photos = { ...photos, ...departurePhotos };
       if (departurePhotos.departure) item.departurePhoto = departurePhotos.departure;
@@ -315,7 +315,7 @@ export async function persistCollection(key, records, { token, user, previousRec
   if (key === 'receipts') {
     const rows = [];
     for (const item of savedRecords) {
-      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId, dispatchId:item.dispatchId });
       const signaturePath = item.signatureData ? await persistSignature(item.signatureData, { token, companyId, recordId:item.id, user, batchId:item.batchId }) : item.signaturePath || null;
       item.photos = photos;
       item.signaturePath = signaturePath;
@@ -337,7 +337,7 @@ export async function persistCollection(key, records, { token, user, previousRec
   if (key === 'incidents') {
     const rows = [];
     for (const item of savedRecords) {
-      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId, dispatchId:item.dispatchId });
       item.photos = photos;
       rows.push({
         id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
