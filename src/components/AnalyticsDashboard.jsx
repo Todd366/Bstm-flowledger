@@ -4,7 +4,7 @@ import TrustBadge from './TrustBadge';
 
 const AnalyticsDashboard = ({ data }) => {
   const totalBatches = data.batches.length;
-  const totalValue = data.batches.reduce((sum, b) => sum + (b.quantity * (b.unitCost || 0)), 0);
+  const totalValue = data.batches.reduce((sum, b) => sum + (Number(b.remainingQuantity ?? b.quantity) * (b.unitCost || 0)), 0);
   const completed = data.dispatches.filter(d => d.status === 'completed').length;
   const totalDispatches = data.dispatches.length;
   const successRate = totalDispatches > 0 ? Math.round((completed / totalDispatches) * 100) : 0;
