@@ -72,7 +72,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     const photo = {
       id: Date.now(),
       timestamp: new Date().toISOString(),
-      location: 'GPS: -24.6282, 25.9231 (mock – replace with real geolocation)',
+      location: null,
       quality: 'high',
       data: photoData,
     };
@@ -81,16 +81,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
     setIsReady(false);
     onCapture(photo);
 
-    setTimeout(() => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    }, 1500);
-  };
+    stopCamera();  };
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -132,10 +123,7 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
               className="w-full h-full object-cover"
             />
             <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded-full">
-              ✓ Verified
-            </div>
-            <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded">
-              {captured.location}
+              ✓ Captured
             </div>
           </div>
           <p className="text-xs text-center text-gray-600">
