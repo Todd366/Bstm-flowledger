@@ -300,7 +300,8 @@ CREATE POLICY flowledger_evidence_insert ON storage.objects
   WITH CHECK (bucket_id = 'flowledger-evidence' AND (storage.foldername(name))[1] = public.fl_company_id());
 
 REVOKE ALL ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts, public.fl_photos, public.fl_app_errors FROM anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts, public.fl_photos TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts TO authenticated;
+GRANT SELECT, INSERT ON TABLE public.fl_photos TO authenticated;
 GRANT SELECT, INSERT ON TABLE public.fl_app_errors TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.fl_prepare_dispatch(p_dispatch jsonb)
