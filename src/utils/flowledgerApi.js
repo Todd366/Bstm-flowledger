@@ -77,7 +77,7 @@ async function storePhotoSet(photos, context) {
 export async function loadCompanyData({ token }) {
   const tables = ['fl_batches','fl_dispatches','fl_receipts','fl_incidents'];
   const results = await Promise.all(tables.map(table =>
-    api(`/rest/v1/${table}?select=*&order=created_at.asc`, token)
+    api(`/rest/v1/${table}?select=*`, token)
   ));
   const [batches, dispatches, receipts, incidents] = results;
   const batchMap = new Map(batches.map(row => [row.id, row]));
@@ -100,7 +100,7 @@ export async function loadCompanyData({ token }) {
       };
     }),
     receipts: receipts.map(row => ({
-      id: row.id, dispatchId: row.dispatch_id, quantityReceived: row.quantity_received,
+      id: row.id, batchId: row.batch_id, dispatchId: row.dispatch_id, quantityReceived: row.quantity_received,
       condition: row.condition, receivedBy: row.received_by, receivedAt: row.received_at,
       hasIncident: row.has_incident, signaturePath: row.signature_path, photos: row.photos || {}
     })),
