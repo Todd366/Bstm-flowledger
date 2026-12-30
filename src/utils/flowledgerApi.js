@@ -214,6 +214,7 @@ export async function persistReceiptWorkflow({ receipt, incident, token, user })
   const context = { token, companyId: user.companyId, user, batchId: receipt.batchId };
   const receiptPhotos = await storePhotoSet(receipt.photos || {}, { ...context, recordId: receipt.id });
   const signaturePath = await persistSignature(receipt.signatureData, { ...context, recordId: receipt.id });
+  const signatureSignedUrl = await signedEvidenceUrl(signaturePath, token);
   let incidentPhotos = null;
   if (incident) incidentPhotos = await storePhotoSet(incident.photos || {}, { ...context, recordId: incident.id });
   const receiptPayload = {
@@ -234,7 +235,7 @@ export async function persistReceiptWorkflow({ receipt, incident, token, user })
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_receipt: receiptPayload, p_incident: incidentPayload })
   });
-  const savedReceipt = { ...receipt, photos: receiptPhotos, signaturePath };
+  const savedReceipt = { ...receipt, photos: receiptPhotos, signaturePath, signatureSignedUrl };
   delete savedReceipt.signatureData;
   const savedIncident = incident ? { ...incident, photos: incidentPhotos } : null;
   return { receipt: savedReceipt, incident: savedIncident };
