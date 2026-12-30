@@ -139,7 +139,7 @@ FEATURES: {
 ## 🎯 Usage Guide
 
 ### For Storekeepers
-1. Login with PIN: 1111
+1. Sign in with your assigned FlowLedger account
 2. Click "New Intake"
 3. Capture supplier document photo
 4. Enter product details
@@ -147,7 +147,7 @@ FEATURES: {
 6. Submit batch
 
 ### For Managers
-1. Login with PIN: 5555
+1. Login with PIN: [retired demo PIN]
 2. View Analytics Dashboard
 3. Monitor Live Tracking
 4. Review Incidents
