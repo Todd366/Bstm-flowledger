@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadCompanyData, persistCollection, persistReceiptWorkflow } from './utils/flowledgerApi';
+import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow } from './utils/flowledgerApi';
 import { Package, LogOut, Download } from 'lucide-react';
 import LiveMap from './components/LiveMap';
 import TrustBadge from './components/TrustBadge';
@@ -60,6 +60,17 @@ const useStorage = () => {
     }
   };
 
+  const prepareDispatch = async dispatch => {
+    if (!session) throw new Error('Your server session has expired. Sign in again.');
+    setSaving(true); setStorageError('');
+    try {
+      const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: window.__flowledgerUser });
+      setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, status:'dispatch_prepared' } : batch) }));
+      return saved;
+    } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); throw error; }
+    finally { setSaving(false); }
+  };
+
   const completeReceipt = async ({ receipt, incident }) => {
     if (!session) throw new Error('Your server session has expired. Sign in again.');
     setSaving(true); setStorageError('');
@@ -100,7 +111,7 @@ const useStorage = () => {
     setData(prev => ({ ...prev, analytics: { ...prev.analytics, transporterScores: scores } }));
   };
 
-  return { data, save, addNotification, updateAnalytics, load, completeReceipt, storageError, loadingData, saving };
+  return { data, save, addNotification, updateAnalytics, load, completeReceipt, prepareDispatch, storageError, loadingData, saving };
 };
 
 // ─── Manager View ────────────────────────────────────────────────────────────
@@ -296,7 +307,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics, load, completeReceipt, storageError, loadingData, saving } = useStorage();
+  const { data, save, addNotification, updateAnalytics, load, completeReceipt, prepareDispatch, storageError, loadingData, saving } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -415,7 +426,7 @@ const App = () => {
     manager:     'from-yellow-500 to-orange-500'
   };
 
-  const sharedProps = { data, save, user, addNotification, completeReceipt };
+  const sharedProps = { data, save, user, addNotification, completeReceipt, prepareDispatch };
 
   return (
     <div className="min-h-screen bg-gray-50">
