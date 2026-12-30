@@ -9,20 +9,20 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
   const [photos, setPhotos] = useState({});
 
   const createBatch = async () => {
-    if (!photos.doc || !photos.items || !form.name || !form.qty) {
+    if (!photos.doc || !photos.items || !form.name?.trim() || !form.qty || !Number.isInteger(Number(form.qty)) || Number(form.qty) <= 0 || (form.cost !== undefined && form.cost !== '' && (!Number.isFinite(Number(form.cost)) || Number(form.cost) < 0))) {
       alert('Missing required fields or photos');
       return;
     }
-    if (parseInt(form.qty) <= 0) {
+    if (Number(form.qty) <= 0) {
       alert('Quantity must be greater than 0');
       return;
     }
     const batch = {
       id: `BAT-${Date.now()}`,
-      productName: form.name,
-      quantity: parseInt(form.qty),
+      productName: form.name.trim(),
+      quantity: Number(form.qty),
       supplier: form.supplier || 'Unknown',
-      unitCost: parseFloat(form.cost || 0),
+      unitCost: Number(form.cost || 0),
       photos,
       createdBy: user.name,
       createdAt: new Date().toISOString(),
@@ -39,11 +39,11 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
   };
 
   const prepareDispatch = async (batch) => {
-    if (!photos.packed || !photos.sealed || !form.qty) {
+    if (!photos.packed || !photos.sealed || !form.qty || !Number.isInteger(Number(form.qty))) {
       alert('Missing required fields or photos');
       return;
     }
-    const qty = parseInt(form.qty);
+    const qty = Number(form.qty);
     if (qty <= 0 || qty > batch.quantity) {
       alert(`Quantity must be between 1 and ${batch.quantity}`);
       return;
