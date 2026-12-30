@@ -74,7 +74,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       condition: receipt.condition,
       hasIncident: receipt.hasIncident,
     });
-    try { await save('dispatches', data.dispatches.map(d => d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver' } : d)); }
+    try { await save('dispatches', data.dispatches.map(d => d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver', receivedAt: receipt.receivedAt, receivedBy: user.name, receivedQty: receipt.quantityReceived } : d)); }
     catch (error) { alert(error.message || 'Receipt saved, but dispatch status update failed. Contact your manager.'); return; }
 
     if (!mismatch && !damaged) {
