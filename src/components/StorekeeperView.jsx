@@ -4,7 +4,7 @@ import { Package, Truck, DollarSign, Activity, ChevronRight } from 'lucide-react
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
 
-const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch }) => {
+const StorekeeperView = ({ data, save, user, addNotification, onPrepareDispatch }) => {
   const [view, setView] = useState('home');
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
@@ -62,7 +62,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
       preparedAt: new Date().toISOString(),
       status: 'pending_approval'
     };
-    try { await prepareDispatch(dispatch); } catch (error) { alert(error.message || 'Dispatch could not be saved.'); return; }
+    try { await onPrepareDispatch(dispatch); } catch (error) { alert(error.message || 'Dispatch could not be saved.'); return; }
     addNotification('Dispatch Prepared', `${batch.productName} ready for approval`, 'info');
     alert('✅ Dispatch prepared');
     setView('home');
