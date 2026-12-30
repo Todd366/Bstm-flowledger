@@ -20,6 +20,10 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
         video: { facingMode: 'environment' },
       });
 
+      if (!videoRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
@@ -73,7 +77,6 @@ const PhotoCapture = ({ onCapture, label, required = true }) => {
       id: Date.now(),
       timestamp: new Date().toISOString(),
       location: null,
-      quality: 'high',
       data: photoData,
     };
 
