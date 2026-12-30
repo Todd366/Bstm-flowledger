@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isPositiveWholeNumber } from '../utils/flowledgerValidation';
 import { Package, Truck, DollarSign, Activity, ChevronRight } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
@@ -15,7 +16,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
     }
     const quantity = Number(form.qty);
     const unitCost = form.cost === '' || form.cost === undefined ? 0 : Number(form.cost);
-    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    if (!isPositiveWholeNumber(quantity)) {
       alert('Enter a whole quantity greater than zero.');
       return;
     }
