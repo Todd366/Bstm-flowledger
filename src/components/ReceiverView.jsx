@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isPositiveWholeNumber } from '../utils/flowledgerValidation';
 import { CheckCircle } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
@@ -18,7 +19,7 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
     }
     const dispatch = data.dispatches.find(d => d.id === sel);
     const receivedQuantity = Number(form.qty);
-    if (!Number.isSafeInteger(receivedQuantity) || receivedQuantity <= 0) { alert('Enter a whole received quantity greater than zero.'); return; }
+    if (!isPositiveWholeNumber(receivedQuantity)) { alert('Enter a whole received quantity greater than zero.'); return; }
     if (!dispatch) { alert('This dispatch is no longer available. Reload the records.'); return; }
     const mismatch = receivedQuantity !== dispatch.quantity;
     const damaged = form.cond === 'damaged';
