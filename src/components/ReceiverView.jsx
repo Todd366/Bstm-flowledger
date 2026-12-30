@@ -9,7 +9,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
 
-  const complete = () => {
+  const complete = async () => {
     if (!photos.received || !form.qty || !form.cond) {
       alert('Complete all required fields');
       return;
@@ -36,7 +36,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
         reportedAt: new Date().toISOString(),
         custodyAtIncident: dispatch.custody
       };
-      save('incidents', [...data.incidents, incident]);
+      try { await save('incidents', [...data.incidents, incident]); } catch (error) { alert(error.message || 'Incident could not be saved.'); return; }
       sendElosEvent('INCIDENT_REPORTED', incident.id, {
         dispatchId: incident.dispatchId,
         type: incident.type,
@@ -63,16 +63,15 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       hasIncident: mismatch || damaged
     };
 
-    save('receipts', [...data.receipts, receipt]);
+    try { await save('receipts', [...data.receipts, receipt]); } catch (error) { alert(error.message || 'Receipt could not be saved.'); return; }
     sendElosEvent('RECEIPT_COMPLETED', receipt.id, {
       dispatchId: receipt.dispatchId,
       quantityReceived: receipt.quantityReceived,
       condition: receipt.condition,
       hasIncident: receipt.hasIncident,
     });
-    save('dispatches', data.dispatches.map(d =>
-      d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver' } : d
-    ));
+    try { await save('dispatches', data.dispatches.map(d => d.id === dispatch.id ? { ...d, status: 'completed', custody: 'receiver' } : d)); }
+    catch (error) { alert(error.message || 'Receipt saved, but dispatch status update failed. Contact your manager.'); return; }
 
     if (!mismatch && !damaged) {
       addNotification('Receipt Complete', `${dispatch.productName} received clean`, 'success');
