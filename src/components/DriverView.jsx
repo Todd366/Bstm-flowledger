@@ -29,8 +29,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
   const mine = data.dispatches.filter(d =>
     d.status === 'approved' && d.driver === user.name
   );
-  const allApproved = data.dispatches.filter(d => d.status === 'approved');
-  const displayList = mine.length > 0 ? mine : allApproved;
+  const displayList = mine;
 
   if (sel) {
     return (
@@ -58,7 +57,7 @@ const DriverView = ({ data, save, user, addNotification }) => {
         <TrustBadge score={user.trustScore} />
       </div>
       <h3 className="font-semibold text-gray-700">
-        {mine.length > 0 ? 'My Assigned Deliveries' : 'All Approved Deliveries'}
+        My Assigned Deliveries
       </h3>
       {displayList.length === 0 ? (
         <div className="text-center py-12">
