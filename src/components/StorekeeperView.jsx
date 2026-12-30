@@ -127,7 +127,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
           storage.map(b => (
             <div key={b.id} onClick={() => setForm({batchId: b.id})} className="border-2 p-4 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
               <p className="font-bold text-lg">{b.productName}</p>
-              <p className="text-sm text-gray-600">Qty: {b.quantity} • P {(b.quantity * b.unitCost).toFixed(0)}</p>
+              <p className="text-sm text-gray-600">Available: {b.remainingQuantity ?? b.quantity} / {b.quantity} • P {(Number(b.remainingQuantity ?? b.quantity) * b.unitCost).toFixed(0)}</p>
               <p className="text-xs text-gray-400 mt-1">{b.id}</p>
             </div>
           ))
@@ -138,7 +138,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
   }
 
   const inStorage = data.batches.filter(b => b.status === 'in_storage' && Number(b.remainingQuantity ?? b.quantity) > 0).length;
-  const totalVal = data.batches.reduce((s, b) => s + (b.quantity * b.unitCost), 0);
+  const totalVal = data.batches.reduce((s, b) => s + (Number(b.remainingQuantity ?? b.quantity) * b.unitCost), 0);
 
   return (
     <div className="space-y-4">
