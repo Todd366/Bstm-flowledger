@@ -110,7 +110,8 @@ const useStorage = () => {
   };
 
   const disconnect=()=>{sessionRef.current=null;const empty={batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}};dataRef.current=empty;setData(empty);setSyncState('offline');syncErrorRef.current=false;setSyncError('');};
-  return {data,save,addNotification,updateAnalytics,connect,disconnect,syncState,syncError};
+  const getAccessToken=()=>sessionRef.current?.accessToken || null;
+  return {data,save,addNotification,updateAnalytics,connect,disconnect,getAccessToken,syncState,syncError};
 };
 // ─── Manager View ────────────────────────────────────────────────────────────
 
@@ -292,7 +293,7 @@ const ManagerView = ({ data }) => {
 // ─── Main App ────────────────────────────────────────────────────────────────
 
 const App = () => {
-  const { data, save, addNotification, updateAnalytics, connect, disconnect, syncState, syncError } = useStorage();
+  const { data, save, addNotification, updateAnalytics, connect, disconnect, getAccessToken, syncState, syncError } = useStorage();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -359,10 +360,11 @@ const App = () => {
   const logout = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
     const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-    if (accessToken && supabaseUrl && supabaseKey) {
+    const currentToken = getAccessToken() || accessToken;
+    if (currentToken && supabaseUrl && supabaseKey) {
       await fetch(`${supabaseUrl}/auth/v1/logout`, {
         method: 'POST',
-        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` }
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${currentToken}` }
       }).catch(() => {});
     }
     disconnect();
