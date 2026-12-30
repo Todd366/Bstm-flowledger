@@ -2,6 +2,21 @@ const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL;
 const SUPABASE_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
 const BUCKET = 'flowledger-evidence';
 
+async function refreshFlowLedgerSession(session) {
+  if (!session.refreshToken || (session.expiresAt && session.expiresAt > Date.now() + 60000)) return session;
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{
+    method:'POST',
+    headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({refresh_token:session.refreshToken})
+  });
+  const result = await response.json().catch(()=>null);
+  if (!response.ok || !result?.access_token) throw new Error('Your session expired. Sign in again to continue.');
+  session.accessToken=result.access_token;
+  session.refreshToken=result.refresh_token || session.refreshToken;
+  session.expiresAt=Date.now()+Number(result.expires_in || 3600)*1000;
+  return session;
+}
+
 const headers = token => ({
   apikey: SUPABASE_KEY,
   Authorization: `Bearer ${token}`,
@@ -80,7 +95,9 @@ const toReceipt = r => ({
   hasIncident:r.has_incident,signaturePath:r.signature_path,photos:r.photos || {}
 });
 
-export async function loadFlowLedger(token) {
+export async function loadFlowLedger(session) {
+  await refreshFlowLedgerSession(session);
+  const token=session.accessToken;
   const [batches,dispatches,incidents,receipts,profiles] = await Promise.all([
     request('/rest/v1/fl_batches?select=*&order=created_at.desc',token),
     request('/rest/v1/fl_dispatches?select=*&order=prepared_at.desc',token),
@@ -114,6 +131,7 @@ async function uploadPhotoSet(photoSet, session, recordId) {
 }
 
 export async function persistFlowLedgerCollection(key, value, session) {
+  await refreshFlowLedgerSession(session);
   const company_id = session.companyId;
   const scoped = (value || []).map(row => ({...row,company_id}));
   if (key === 'batches') {
