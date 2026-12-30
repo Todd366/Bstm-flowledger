@@ -16,7 +16,7 @@ import ReceiverView from './components/ReceiverView';
 
 const useStorage = () => {
   const [data, setData] = useState({
-    batches: [], dispatches: [], receipts: [], incidents: [], notifications: [],
+    batches: [], dispatches: [], receipts: [], incidents: [], drivers: [], notifications: [],
     analytics: { transporterScores: {} }
   });
   const [storageError, setStorageError] = useState('');
@@ -46,7 +46,7 @@ const useStorage = () => {
     try {
       if (key !== 'notifications' && key !== 'analytics') {
         if (!session) throw new Error('Your server session has expired. Sign in again.');
-        await persistCollection(key, value, { token: session, user: window.__flowledgerUser });
+        await persistCollection(key, value, { token: session, user: window.__flowledgerUser, previousRecords: data[key] || [] });
       }
       setData(prev => ({ ...prev, [key]: value }));
       return true;
@@ -396,7 +396,7 @@ const App = () => {
         {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Saving to secure company storage…</p>}
         {storageError && <div role="alert" className="mb-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><strong>Save/load error:</strong> {storageError}</div>}
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
-        {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} updateAnalytics={updateAnalytics} />}
+        {user.role === 'dispatcher'  && <DispatcherView  {...sharedProps} drivers={data.drivers || []} updateAnalytics={updateAnalytics} />}
         {user.role === 'driver'      && <DriverView      {...sharedProps} />}
         {user.role === 'receiver'    && <ReceiverView    {...sharedProps} />}
         {user.role === 'manager'     && <ManagerView     data={data} />}
