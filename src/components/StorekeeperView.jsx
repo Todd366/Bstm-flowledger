@@ -13,16 +13,19 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       alert('Missing required fields or photos');
       return;
     }
-    if (parseInt(form.qty) <= 0) {
-      alert('Quantity must be greater than 0');
+    const quantity = Number(form.qty);
+    const unitCost = form.cost === '' || form.cost === undefined ? 0 : Number(form.cost);
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      alert('Enter a whole quantity greater than zero.');
       return;
     }
+    if (!Number.isFinite(unitCost) || unitCost < 0) { alert('Enter a valid non-negative unit cost.'); return; }
     const batch = {
-      id: `BAT-${Date.now()}`,
-      productName: form.name,
-      quantity: parseInt(form.qty),
+      id: `BAT-${crypto.randomUUID()}`,
+      productName: form.name.trim(),
+      quantity,
       supplier: form.supplier || 'Unknown',
-      unitCost: parseFloat(form.cost || 0),
+      unitCost,
       photos,
       createdBy: user.name,
       createdAt: new Date().toISOString(),
@@ -42,13 +45,14 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       alert('Missing required fields or photos');
       return;
     }
-    const qty = parseInt(form.qty);
+    const qty = Number(form.qty);
+    if (!Number.isSafeInteger(qty)) { alert('Enter a whole quantity.'); return; }
     if (qty <= 0 || qty > batch.quantity) {
       alert(`Quantity must be between 1 and ${batch.quantity}`);
       return;
     }
     const dispatch = {
-      id: `DSP-${Date.now()}`,
+      id: `DSP-${crypto.randomUUID()}`,
       batchId: batch.id,
       productName: batch.productName,
       quantity: qty,
