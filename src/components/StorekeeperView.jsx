@@ -10,7 +10,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
   const [photos, setPhotos] = useState({});
 
   const createBatch = async () => {
-    if (!photos.doc || !photos.items || !form.name || !form.qty) {
+    if (!photos.doc || !photos.items || !form.name?.trim() || !form.qty) {
       alert('Missing required fields or photos');
       return;
     }
@@ -81,8 +81,8 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
         <input type="text" placeholder="Product name *" className="w-full p-3 border-2 rounded-lg" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} />
         <PhotoCapture label="Photo of items *" onCapture={ph => setPhotos({...photos, items: ph})} />
         <div className="grid grid-cols-2 gap-3">
-          <input type="number" placeholder="Quantity *" className="w-full p-3 border-2 rounded-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
-          <input type="number" placeholder="Unit cost (P)" step="0.01" className="w-full p-3 border-2 rounded-lg" value={form.cost || ''} onChange={e => setForm({...form, cost: e.target.value})} />
+          <input type="number" placeholder="Quantity *" min="1" step="1" required className="w-full p-3 border-2 rounded-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
+          <input type="number" placeholder="Unit cost (P)" min="0" step="0.01" className="w-full p-3 border-2 rounded-lg" value={form.cost || ''} onChange={e => setForm({...form, cost: e.target.value})} />
         </div>
         <input type="text" placeholder="Supplier name" className="w-full p-3 border-2 rounded-lg" value={form.supplier || ''} onChange={e => setForm({...form, supplier: e.target.value})} />
         <div className="flex gap-3">
@@ -105,7 +105,7 @@ const StorekeeperView = ({ data, save, user, addNotification, prepareDispatch })
             <p className="text-sm text-gray-600">Available: {batch.remainingQuantity ?? batch.quantity} units</p>
             <p className="text-sm text-gray-600">Value: P {(batch.quantity * batch.unitCost).toFixed(2)}</p>
           </div>
-          <input type="number" placeholder="Qty to dispatch *" className="w-full p-3 border-2 rounded-lg text-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
+          <input type="number" placeholder="Qty to dispatch *" min="1" step="1" required className="w-full p-3 border-2 rounded-lg text-lg" value={form.qty || ''} onChange={e => setForm({...form, qty: e.target.value})} />
           <PhotoCapture label="Packed items *" onCapture={ph => setPhotos({...photos, packed: ph})} />
           <PhotoCapture label="Sealed packages *" onCapture={ph => setPhotos({...photos, sealed: ph})} />
           <div className="flex gap-3">
