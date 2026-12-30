@@ -89,7 +89,7 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
     const dispatch = data.dispatches.find(d => d.id === sel);
     if (!dispatch) return <div className="rounded-lg border bg-white p-4"><p className="text-sm text-gray-700">This delivery is no longer available for receipt.</p><button onClick={() => setSel(null)} className="mt-3 text-blue-700 font-semibold">Back to deliveries</button></div>;
     const needsEvidence = form.cond === 'damaged' ||
-      (form.qty && parseInt(form.qty) !== dispatch.quantity);
+      (form.qty && Number(form.qty) !== dispatch.quantity);
 
     return (
       <div className="space-y-4">
@@ -102,7 +102,7 @@ const ReceiverView = ({ data, save, user, addNotification, completeReceipt }) =>
         <PhotoCapture label="Photo of received items *" onCapture={ph => setPhotos({...photos, received: ph})} />
         <input
           type="number"
-          placeholder="Quantity received *"
+          placeholder="Quantity received *" min="1" step="1" required
           className="w-full p-3 border-2 rounded-lg"
           value={form.qty || ''}
           onChange={e => setForm({...form, qty: e.target.value})}
