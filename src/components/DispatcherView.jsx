@@ -51,7 +51,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, dr
           </div>
           <div className="text-center">
             <p className="text-xs text-gray-500">Sealed ✓</p>
-            <p className="text-green-600 font-semibold text-sm mt-1">Photo verified</p>
+            <p className="text-green-600 font-semibold text-sm mt-1">Photo attached</p>
           </div>
         </div>
         <input
