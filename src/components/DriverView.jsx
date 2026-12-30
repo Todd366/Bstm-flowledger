@@ -15,7 +15,8 @@ const DriverView = ({ data, save, user, addNotification }) => {
     const updated = {
       ...sel,
       status: 'in_transit',
-      departurePhoto: photo,
+      photos: { ...(sel.photos || {}), departure: photo },
+      departedBy: user.name,
       departedAt: new Date().toISOString()
     };
     const saved = await save('dispatches', data.dispatches.map(d => d.id === sel.id ? updated : d));
