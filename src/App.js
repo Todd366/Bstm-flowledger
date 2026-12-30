@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { isAllowedFlowLedgerRole } from './utils/flowledgerValidation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -346,8 +346,20 @@ const App = () => {
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [pendingRegistration, setPendingRegistration] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [recoveryAccessToken, setRecoveryAccessToken] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const token = params.get('access_token');
+    if (params.get('type') === 'recovery' && token) {
+      setRecoveryAccessToken(token);
+      setAuthMode('reset-password');
+      setAuthError('Choose a new password for your account.');
+    }
+  }, []);
 
   const finishSignIn = async session => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
@@ -456,6 +468,29 @@ const App = () => {
     finally { setAuthBusy(false); }
   };
 
+  const updatePassword = async () => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    if (!recoveryAccessToken) { setAuthError('The password-reset link is missing or expired. Request a new link.'); return; }
+    if (newPassword.length < 8) { setAuthError('Use a password of at least 8 characters.'); return; }
+    setAuthBusy(true); setAuthError('');
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method:'PUT',
+        headers:{ apikey:supabaseKey, Authorization:`Bearer ${recoveryAccessToken}`, 'Content-Type':'application/json' },
+        body:JSON.stringify({ password:newPassword })
+      });
+      const result = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(result.message || result.msg || 'Password update failed. Request a new reset link if this one has expired.');
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      setRecoveryAccessToken('');
+      setNewPassword('');
+      setAuthMode('login');
+      setAuthError('Password updated. Sign in with your new password.');
+    } catch(error) { setAuthError(error.message || 'Password update failed.'); }
+    finally { setAuthBusy(false); }
+  };
+
   const logout = async () => {
     try { if (accessToken?.accessToken) await revokeSession(accessToken); }
     catch (error) { console.warn('Session revocation failed:', error.message); }
@@ -478,7 +513,16 @@ const App = () => {
             <h1 className="text-4xl font-bold text-white tracking-tight">FlowLedger</h1>
             <p className="text-blue-200 text-sm mt-1">Enterprise Custody Intelligence</p>
           </div>
-          {authMode === 'register-company' ? (
+          {authMode === 'reset-password' ? (
+            <form className="bg-white rounded-3xl p-8 shadow-2xl" onSubmit={event=>{event.preventDefault();updatePassword();}}>
+              <h2 className="text-xl font-bold text-gray-900 mb-2">Set a new password</h2>
+              <p className="text-sm text-gray-600 mb-4">Use at least 8 characters. After updating, sign in with the new password.</p>
+              <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-new-password">New password</label>
+              <input id="flowledger-new-password" type="password" autoComplete="new-password" minLength="8" required className="w-full p-4 border-2 border-gray-200 rounded-xl my-3" value={newPassword} onChange={event=>setNewPassword(event.target.value)} />
+              {authError && <p role="alert" className="text-sm text-blue-800 bg-blue-50 rounded-lg p-3 mb-4">{authError}</p>}
+              <button type="submit" disabled={authBusy} className="w-full bg-blue-700 text-white p-4 rounded-xl font-bold disabled:opacity-60">{authBusy?'Updating…':'Update password'}</button>
+            </form>
+          ) : authMode === 'register-company' ? (
             <form className="bg-white rounded-3xl p-8 shadow-2xl space-y-3" onSubmit={event => { event.preventDefault(); registerCompany(); }}>
               <h2 className="text-xl font-bold text-gray-900">Set up your company</h2>
               <p className="text-sm text-gray-600">Your account is authenticated. Create the company workspace; your account becomes its first manager.</p>
