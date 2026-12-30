@@ -54,3 +54,16 @@ npm run build
 - Configure operational monitoring and a support contact.
 
 Passing a build is not equivalent to a tested workflow. A successful test on one account is not proof of cross-device operation or company isolation.
+
+
+## Account creation and first-time setup
+
+The sign-in screen includes **Create account** and **Forgot password?** actions.
+
+1. Create an account with an email address and a password of at least 8 characters.
+2. If Supabase email confirmation is enabled, confirm the email and sign in.
+3. On first sign-in, complete company setup with your full name and company name.
+4. The first account registered for a company becomes that company's manager.
+5. The manager can then provision staff accounts and assign the supported FlowLedger roles.
+
+The company registration database function requires an authenticated user, creates the company and first manager profile atomically, and is not executable by anonymous users. Never share account passwords or access tokens.
