@@ -124,6 +124,20 @@ export async function persistSignature(dataUrl, context) {
   return stored.path;
 }
 
+export async function prepareDispatchWorkflow({ dispatch, token, user }) {
+  const photos = await storePhotoSet(dispatch.photos || {}, {
+    token, companyId: user.companyId, recordId: dispatch.id, user, batchId: dispatch.batchId
+  });
+  await api('/rest/v1/rpc/fl_prepare_dispatch', token, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_dispatch: {
+      id: dispatch.id, batch_id: dispatch.batchId, quantity: dispatch.quantity,
+      prepared_by: user.name, prepared_at: dispatch.preparedAt, photos
+    } })
+  });
+  return { ...dispatch, photos, custody: 'company' };
+}
+
 export async function persistReceiptWorkflow({ receipt, incident, token, user }) {
   const context = { token, companyId: user.companyId, user, batchId: receipt.batchId };
   const receiptPhotos = await storePhotoSet(receipt.photos || {}, { ...context, recordId: receipt.id });
