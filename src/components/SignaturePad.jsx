@@ -16,10 +16,11 @@ export default function SignaturePad({ onChange, name }) {
   const point = event => {
     const rect = canvasRef.current.getBoundingClientRect();
     const touch = event.touches?.[0];
-    return { x: (touch ? touch.clientX : event.clientX) - rect.left, y: (touch ? touch.clientY : event.clientY) - rect.top };
+    return { x: ((touch ? touch.clientX : event.clientX) - rect.left) * canvasRef.current.width / rect.width, y: ((touch ? touch.clientY : event.clientY) - rect.top) * canvasRef.current.height / rect.height };
   };
   const start = event => {
     event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     drawing.current = true;
     const p = point(event);
     const ctx = canvasRef.current.getContext('2d');
@@ -50,7 +51,7 @@ export default function SignaturePad({ onChange, name }) {
       <button type="button" onClick={clear} className="text-xs font-semibold text-blue-700">Clear</button>
     </div>
     <canvas ref={canvasRef} width="640" height="180" className="h-36 w-full touch-none rounded-lg border border-dashed border-gray-300 bg-white"
-      onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerLeave={stop} />
+      onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} aria-label="Draw receiver signature" />
     <p className="mt-1 text-xs text-gray-500">{signed ? 'Signature captured on this device; it is saved with the receipt.' : 'Draw your signature using your finger or mouse.'}</p>
   </div>;
 }
