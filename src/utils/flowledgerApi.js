@@ -4,15 +4,29 @@ const BUCKET = 'flowledger-evidence';
 
 const headers = (token, extra = {}) => ({
   apikey: API_KEY,
-  Authorization: `Bearer ${token}`,
+  Authorization: 'Bearer ' + (typeof token === 'string' ? token : token.accessToken),
   ...extra
 });
 
+async function authorizedFetch(url, token, options = {}) {
+  const send = () => fetch(url, { ...options, headers: headers(token, options.headers || {}) });
+  let response = await send();
+  if (response.status === 401 && token && typeof token === 'object' && token.refreshToken) {
+    const refreshed = await fetch(API_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', headers: { apikey: API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: token.refreshToken })
+    });
+    const refreshedSession = await refreshed.json().catch(() => ({}));
+    if (!refreshed.ok || !refreshedSession.access_token) { token.accessToken = null; throw new Error('Your session expired. Sign in again to continue.'); }
+    token.accessToken = refreshedSession.access_token;
+    token.refreshToken = refreshedSession.refresh_token || token.refreshToken;
+    response = await send();
+  }
+  return response;
+}
+
 async function api(path, token, options = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: headers(token, options.headers || {})
-  });
+  const response = await authorizedFetch(API_URL + path, token, options);
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(body?.message || body?.hint || body?.details || 'FlowLedger server request failed.');
@@ -21,7 +35,6 @@ async function api(path, token, options = {}) {
   }
   return body;
 }
-
 function dataUrlBlob(dataUrl) {
   const [meta, encoded] = String(dataUrl).split(',');
   if (!meta || !encoded) throw new Error('Evidence image is invalid.');
@@ -45,7 +58,7 @@ async function storeEvidence(photo, { token, companyId, recordId, kind, user, ba
   const extension = blob.type === 'image/png' ? 'png' : 'jpg';
   const path = `${companyId}/${recordId}/${kind}-${safeId}.${extension}`;
   const metadataId = `PHO-${String(recordId).replace(/[^a-zA-Z0-9-]/g, '')}-${safeId}`;
-  const upload = await fetch(`${API_URL}/storage/v1/object/${BUCKET}/${path}`, {
+  const upload = await authorizedFetch(API_URL + '/storage/v1/object/' + BUCKET + '/' + path, token, {
     method: 'POST',
     headers: headers(token, { 'Content-Type': blob.type }),
     body: blob
