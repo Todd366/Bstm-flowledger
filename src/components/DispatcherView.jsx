@@ -7,7 +7,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
   const [form, setForm] = useState({});
 
   const approve = async () => {
-    if (!form.trans || !form.driver || !form.vehicle || !form.exp) {
+    if (!form.trans || !form.driver || !form.driverUserId || !form.vehicle || !form.exp) {
       alert('All fields required');
       return;
     }
@@ -16,6 +16,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
       status: 'approved',
       transporter: form.trans,
       driver: form.driver,
+      driverUserId: form.driverUserId,
       vehicle: form.vehicle,
       expectedDelivery: form.exp,
       approvedBy: user.name,
@@ -59,13 +60,19 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
           value={form.trans || ''}
           onChange={e => setForm({...form, trans: e.target.value})}
         />
-        <input
-          type="text"
-          placeholder="Driver name *"
-          className="w-full p-3 border-2 rounded-lg"
-          value={form.driver || ''}
-          onChange={e => setForm({...form, driver: e.target.value})}
-        />
+        <label className="block text-sm font-medium text-gray-700">Assigned driver *</label>
+        <select
+          className="w-full p-3 border-2 rounded-lg bg-white"
+          value={form.driverUserId || ''}
+          onChange={e => {
+            const selected = (data.profiles || []).find(p => p.id === e.target.value);
+            setForm({...form,driverUserId:e.target.value,driver:selected?.name || ''});
+          }}
+        >
+          <option value="">Select a company driver</option>
+          {(data.profiles || []).filter(p => p.role === 'driver').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {(data.profiles || []).filter(p => p.role === 'driver').length === 0 && <p className="text-xs text-amber-700">No driver accounts have been provisioned for this company.</p>}
         <input
           type="text"
           placeholder="Vehicle ID *"
