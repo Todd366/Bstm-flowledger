@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isAllowedFlowLedgerRole } from './utils/flowledgerValidation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadCompanyData, persistCollection, persistReceiptWorkflow, prepareDispatchWorkflow } from './utils/flowledgerApi';
@@ -350,8 +351,7 @@ const App = () => {
       const profiles = await profileResponse.json();
       if (!profileResponse.ok) throw new Error('Could not load your FlowLedger role.');
       const profile = profiles[0];
-      const allowedRoles = ['storekeeper', 'dispatcher', 'driver', 'receiver', 'manager'];
-      if (!profile || !profile.company_id || !allowedRoles.includes(String(profile.role).toLowerCase())) {
+      if (!profile || !profile.company_id || !isAllowedFlowLedgerRole(profile.role)) {
         await fetch(`${supabaseUrl}/auth/v1/logout`, {
           method: 'POST',
           headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` }
