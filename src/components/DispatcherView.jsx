@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { Truck, Clock } from 'lucide-react';
 import TrustBadge from './TrustBadge';
 
-const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) => {
+const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, drivers = [] }) => {
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
 
   const approve = async () => {
-    if (!form.trans || !form.driver || !form.vehicle || !form.exp) {
+    if (!form.trans || !form.driverId || !form.vehicle || !form.exp) {
       alert('All fields required');
       return;
     }
@@ -15,7 +15,8 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
       ...sel,
       status: 'approved',
       transporter: form.trans,
-      driver: form.driver,
+      driver: drivers.find(driver => driver.id === form.driverId)?.name || '',
+      driverId: form.driverId,
       vehicle: form.vehicle,
       expectedDelivery: form.exp,
       approvedBy: user.name,
@@ -58,13 +59,12 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics }) 
           value={form.trans || ''}
           onChange={e => setForm({...form, trans: e.target.value})}
         />
-        <input
-          type="text"
-          placeholder="Driver name *"
-          className="w-full p-3 border-2 rounded-lg"
-          value={form.driver || ''}
-          onChange={e => setForm({...form, driver: e.target.value})}
-        />
+        <label className="block text-sm font-medium text-gray-700">Assigned driver</label>
+        <select className="w-full p-3 border-2 rounded-lg" value={form.driverId || ''} onChange={e => setForm({...form, driverId:e.target.value})}>
+          <option value="">Select an active company driver *</option>
+          {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+        </select>
+        {drivers.length === 0 && <p className="text-sm text-amber-700">No driver accounts are provisioned for this company.</p>}
         <input
           type="text"
           placeholder="Vehicle ID *"
