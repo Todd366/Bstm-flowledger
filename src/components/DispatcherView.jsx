@@ -26,7 +26,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, dr
     const updatedDispatches = data.dispatches.map(d => d.id === sel.id ? updated : d);
     try { await save('dispatches', updatedDispatches); } catch (error) { alert(error.message || 'Approval could not be saved.'); return; }
     updateAnalytics(updatedDispatches);
-    addNotification('Dispatch Approved', `${sel.productName} assigned to ${form.driver}`, 'info');
+    addNotification('Dispatch Approved', `${sel.productName} assigned to ${updated.driver}`, 'info');
     alert('✅ Approved');
     setSel(null);
     setForm({});
@@ -45,7 +45,7 @@ const DispatcherView = ({ data, save, user, addNotification, updateAnalytics, dr
         <div className="grid grid-cols-2 gap-3 bg-green-50 p-3 rounded-lg border border-green-200">
           <div className="text-center">
             <p className="text-xs text-gray-500">Packed ✓</p>
-            <p className="text-green-600 font-semibold text-sm mt-1">Photo verified</p>
+            <p className="text-green-600 font-semibold text-sm mt-1">Photo attached</p>
           </div>
           <div className="text-center">
             <p className="text-xs text-gray-500">Sealed ✓</p>
