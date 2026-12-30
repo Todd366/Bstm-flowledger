@@ -64,6 +64,6 @@ The sign-in screen includes **Create account** and **Forgot password?** actions.
 2. If Supabase email confirmation is enabled, confirm the email and sign in.
 3. On first sign-in, complete company setup with your full name and company name.
 4. The first account registered for a company becomes that company's manager.
-5. The manager can then provision staff accounts and assign the supported FlowLedger roles.
+5. Staff accounts and their company roles must currently be provisioned by an authorized project administrator. In-app staff invitations and role administration are not implemented yet.
 
-The company registration database function requires an authenticated user, creates the company and first manager profile atomically, and is not executable by anonymous users. Never share account passwords or access tokens.
+The company registration database function requires an authenticated user, creates the company and first manager profile atomically, and is not executable by anonymous users. Staff onboarding remains an administrator task; do not create profiles for email addresses that have not first been provisioned in Supabase Auth. Never share account passwords or access tokens.
