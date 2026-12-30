@@ -1,0 +1,191 @@
+const API_URL = process.env.REACT_APP_SUPABASE_URL;
+const API_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
+const BUCKET = 'flowledger-evidence';
+
+const headers = (token, extra = {}) => ({
+  apikey: API_KEY,
+  Authorization: `Bearer ${token}`,
+  ...extra
+});
+
+async function api(path, token, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: headers(token, options.headers || {})
+  });
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(body?.message || body?.hint || body?.details || 'FlowLedger server request failed.');
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+function dataUrlBlob(dataUrl) {
+  const [meta, encoded] = String(dataUrl).split(',');
+  if (!meta || !encoded) throw new Error('Evidence image is invalid.');
+  const mime = meta.match(/data:([^;]+)/)?.[1] || 'image/jpeg';
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+async function sha256(blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function storeEvidence(photo, { token, companyId, recordId, kind, user, batchId }) {
+  if (!photo?.data) return photo;
+  const blob = dataUrlBlob(photo.data);
+  const digest = await sha256(blob);
+  const safeId = String(photo.id || crypto.randomUUID()).replace(/[^a-zA-Z0-9-]/g, '');
+  const path = `${companyId}/${recordId}/${kind}-${safeId}.jpg`;
+  const upload = await fetch(`${API_URL}/storage/v1/object/${BUCKET}/${path}`, {
+    method: 'POST',
+    headers: headers(token, { 'Content-Type': blob.type, 'x-upsert': 'true' }),
+    body: blob
+  });
+  if (!upload.ok) {
+    const error = await upload.json().catch(() => ({}));
+    throw new Error(error.message || 'Evidence upload failed. The record was not saved.');
+  }
+  await api('/rest/v1/fl_photos?on_conflict=id', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      id: `PHO-${safeId}`, company_id: companyId, batch_id: batchId || null,
+      kind, sha256: digest, bytes: blob.size, taken_at: photo.timestamp || new Date().toISOString(),
+      taken_by: user.name, path
+    })
+  });
+  return { id: photo.id, timestamp: photo.timestamp, path, sha256: digest, bytes: blob.size };
+}
+
+async function storePhotoSet(photos, context) {
+  const result = {};
+  for (const [kind, photo] of Object.entries(photos || {})) {
+    result[kind] = Array.isArray(photo)
+      ? await Promise.all(photo.map((item, index) => storeEvidence(item, { ...context, kind: `${kind}-${index}` })))
+      : await storeEvidence(photo, { ...context, kind });
+  }
+  return result;
+}
+
+export async function loadCompanyData({ token }) {
+  const tables = ['fl_batches','fl_dispatches','fl_receipts','fl_incidents'];
+  const results = await Promise.all(tables.map(table =>
+    api(`/rest/v1/${table}?select=*&order=created_at.asc`, token)
+  ));
+  const [batches, dispatches, receipts, incidents] = results;
+  const batchMap = new Map(batches.map(row => [row.id, row]));
+  return {
+    batches: batches.map(row => ({
+      id: row.id, productName: row.product, supplier: row.supplier, quantity: row.quantity,
+      unitCost: Number(row.unit_cost || 0), createdBy: row.created_by, createdAt: row.created_at,
+      photos: row.intake_photos || {}, status: row.status, custody: row.custody
+    })),
+    dispatches: dispatches.map(row => {
+      const batch = batchMap.get(row.batch_id);
+      return {
+        id: row.id, batchId: row.batch_id, productName: batch?.product || 'Unknown product',
+        quantity: row.quantity, status: row.status, custody: row.custody,
+        preparedBy: row.prepared_by, preparedAt: row.prepared_at, approvedBy: row.approved_by,
+        approvedAt: row.approved_at, transporter: row.transporter, driver: row.driver,
+        vehicle: row.vehicle, expectedDelivery: row.expected_at, departedAt: row.departed_at,
+        departedBy: row.departed_by, receivedAt: row.received_at, receivedBy: row.received_by,
+        receivedQty: row.received_qty, photos: row.photos || {}, signaturePath: row.signature_path
+      };
+    }),
+    receipts: receipts.map(row => ({
+      id: row.id, dispatchId: row.dispatch_id, quantityReceived: row.quantity_received,
+      condition: row.condition, receivedBy: row.received_by, receivedAt: row.received_at,
+      hasIncident: row.has_incident, signaturePath: row.signature_path, photos: row.photos || {}
+    })),
+    incidents: incidents.map(row => ({
+      id: row.id, dispatchId: row.dispatch_id, batchId: row.batch_id, type: row.type,
+      quantityExpected: row.qty_expected, quantityReceived: row.qty_received,
+      condition: row.condition, reason: row.reason, custodyAtIncident: row.custody_at_incident,
+      reportedBy: row.reported_by, reportedAt: row.reported_at, photos: row.photos || {}
+    })),
+    notifications: [],
+    analytics: { transporterScores: {} }
+  };
+}
+
+export async function persistCollection(key, records, { token, user }) {
+  const companyId = user.companyId;
+  if (!companyId) throw new Error('Your account has no company assignment.');
+  if (key === 'batches') {
+    const rows = [];
+    for (const item of records) {
+      const photos = await storePhotoSet(item.photos, { token, companyId, recordId: item.id, user, batchId: item.id });
+      rows.push({
+        id: item.id, company_id: companyId, product: item.productName, supplier: item.supplier || 'Unknown',
+        quantity: Number(item.quantity), unit_cost: Number(item.unitCost || 0), created_by: user.name,
+        created_at: item.createdAt || new Date().toISOString(), intake_photos: photos,
+        status: item.status || 'in_storage', custody: item.custody || 'company', updated_at: new Date().toISOString()
+      });
+    }
+    if (rows.length) await api('/rest/v1/fl_batches?on_conflict=id', token, {
+      method: 'POST', headers: { 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows)
+    });
+    return;
+  }
+  if (key === 'dispatches') {
+    const rows = [];
+    for (const item of records) {
+      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId: item.id, user, batchId: item.batchId });
+      const extraPhotos = item.departurePhoto ? await storePhotoSet({ departure: item.departurePhoto }, { token, companyId, recordId: item.id, user, batchId: item.batchId }) : {};
+      rows.push({
+        id:item.id, company_id:companyId, batch_id:item.batchId, quantity:Number(item.quantity),
+        status:item.status, custody:item.custody || null, prepared_by:item.preparedBy || null,
+        prepared_at:item.preparedAt || null, approved_by:item.approvedBy || null, approved_at:item.approvedAt || null,
+        transporter:item.transporter || null, driver:item.driver || null, vehicle:item.vehicle || null,
+        expected_at:item.expectedDelivery || null, departed_at:item.departedAt || null,
+        departed_by:item.departedBy || user.name, photos:{...photos,...extraPhotos}, updated_at:new Date().toISOString()
+      });
+    }
+    if (rows.length) await api('/rest/v1/fl_dispatches?on_conflict=id', token, {
+      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
+    });
+    return;
+  }
+  if (key === 'receipts') {
+    const rows = [];
+    for (const item of records) {
+      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      rows.push({
+        id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
+        quantity_received:Number(item.quantityReceived), condition:item.condition, received_by:item.receivedBy,
+        received_at:item.receivedAt, has_incident:Boolean(item.hasIncident), signature_path:item.signaturePath || null,
+        signed_by:item.signaturePath ? user.id : null, signed_at:item.signaturePath ? item.receivedAt : null, photos
+      });
+    }
+    if (rows.length) await api('/rest/v1/fl_receipts?on_conflict=id', token, {
+      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
+    });
+    return;
+  }
+  if (key === 'incidents') {
+    const rows = [];
+    for (const item of records) {
+      const photos = await storePhotoSet(item.photos || {}, { token, companyId, recordId:item.id, user, batchId:item.batchId });
+      rows.push({
+        id:item.id, company_id:companyId, batch_id:item.batchId, dispatch_id:item.dispatchId,
+        type:item.type, qty_expected:item.quantityExpected, qty_received:item.quantityReceived,
+        condition:item.condition, reason:item.reason || null, custody_at_incident:item.custodyAtIncident || null,
+        reported_by:item.reportedBy || user.name, reported_at:item.reportedAt || new Date().toISOString(),
+        photos, updated_at:new Date().toISOString()
+      });
+    }
+    if (rows.length) await api('/rest/v1/fl_incidents?on_conflict=id', token, {
+      method:'POST', headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(rows)
+    });
+    return;
+  }
+  if (key === 'analytics' || key === 'notifications') return;
+  throw new Error(`Unsupported FlowLedger data collection: ${key}`);
+}
