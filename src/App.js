@@ -81,7 +81,8 @@ const useStorage = () => {
 
   const addNotification = (type,message,severity='info') => {
     const n={id:Date.now(),type,message,severity,timestamp:new Date().toISOString(),read:false};
-    setData(prev=>({...prev,notifications:[n,...(prev.notifications||[])].slice(0,50)}));
+    const updated={...dataRef.current,notifications:[n,...(dataRef.current.notifications||[])].slice(0,50)};
+    dataRef.current=updated;setData(updated);
   };
 
   const updateAnalytics = dispatchesOverride => {
@@ -100,7 +101,8 @@ const useStorage = () => {
     Object.keys(scores).forEach(t=>{
       scores[t].trustScore=scores[t].total?Math.round(((scores[t].total-scores[t].incidents)/scores[t].total)*100):100;
     });
-    setData(prev=>({...prev,analytics:{...prev.analytics,transporterScores:scores}}));
+    const updated={...dataRef.current,analytics:{...dataRef.current.analytics,transporterScores:scores}};
+    dataRef.current=updated;setData(updated);
   };
 
   const disconnect=()=>{sessionRef.current=null;const empty={batches:[],dispatches:[],receipts:[],incidents:[],notifications:[],analytics:{transporterScores:{}}};dataRef.current=empty;setData(empty);setSyncState('offline');syncErrorRef.current=false;setSyncError('');};
