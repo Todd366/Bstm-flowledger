@@ -164,7 +164,7 @@ export async function loadCompanyData({ token, user }) {
     dispatches: resolvedDispatches.map(row => {
       const batch = resolvedBatchMap.get(row.batch_id);
       return {
-        id: row.id, batchId: row.batch_id, productName: batch?.product || 'Unknown product',
+        id: row.id, batchId: row.batch_id, productName: row.product_name || batch?.product || 'Unknown product',
         quantity: row.quantity, status: row.status, custody: row.custody,
         preparedBy: row.prepared_by, preparedAt: row.prepared_at, approvedBy: row.approved_by,
         approvedAt: row.approved_at, transporter: row.transporter, driver: row.driver, driverId: row.driver_id,
@@ -203,7 +203,7 @@ export async function prepareDispatchWorkflow({ dispatch, token, user }) {
   await api('/rest/v1/rpc/fl_prepare_dispatch', token, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_dispatch: {
-      id: dispatch.id, batch_id: dispatch.batchId, quantity: dispatch.quantity,
+      id: dispatch.id, batch_id: dispatch.batchId, product_name: dispatch.productName, quantity: dispatch.quantity,
       prepared_by: user.name, prepared_at: dispatch.preparedAt, photos: stripSignedUrls(photos)
     } })
   });
