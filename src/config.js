@@ -84,12 +84,6 @@ export const CONFIG = {
     RETRY_DELAY: 1000
   },
 
-  // Admin configuration
-  ADMIN: {
-    EMAIL: 'bstm366@gmail.com',
-    SECRET_KEY: 'flowledger-omega-2026-myrah-78355551'
-  },
-
   // Validation rules
   VALIDATION: {
     PIN_LENGTH: 4,
