@@ -2,11 +2,9 @@ import React, { useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadFlowLedger, persistFlowLedgerCollection } from './utils/flowledgerApi';
-import { Package, LogOut, AlertTriangle, Download, Map, TrendingUp, Bell, Truck, CheckCircle, DollarSign, Clock, Shield } from 'lucide-react';
+import { Package, LogOut, Download } from 'lucide-react';
 
-import PhotoCapture from './components/PhotoCapture';
 import LiveMap from './components/LiveMap';
-import TrustBadge from './components/TrustBadge';
 import NotificationBell from './components/NotificationBell';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import StorekeeperView from './components/StorekeeperView';
@@ -209,7 +207,7 @@ const ManagerView = ({ data }) => {
   const loss = data.incidents.reduce((s, i) => {
     const d = data.dispatches.find(x => x.id === i.dispatchId);
     const b = data.batches.find(x => x.id === d?.batchId);
-    return s + ((i.quantityExpected - i.quantityReceived) * (b?.unitCost || 0));
+    return s + (Math.max(0,(i.quantityExpected - i.quantityReceived)) * (b?.unitCost || 0));
   }, 0);
 
   return (
