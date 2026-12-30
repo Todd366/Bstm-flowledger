@@ -8,7 +8,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
 
-  const createBatch = () => {
+  const createBatch = async () => {
     if (!photos.doc || !photos.items || !form.name || !form.qty) {
       alert('Missing required fields or photos');
       return;
@@ -29,7 +29,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       status: 'in_storage',
       custody: 'company'
     };
-    save('batches', [...data.batches, batch]);
+    try { await save('batches', [...data.batches, batch]); } catch (error) { alert(error.message || 'Batch could not be saved.'); return; }
     addNotification('Batch Created', `${form.name} — ${form.qty} units added`, 'success');
     alert('✅ Batch created');
     setView('home');
@@ -37,7 +37,7 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
     setPhotos({});
   };
 
-  const prepareDispatch = (batch) => {
+  const prepareDispatch = async (batch) => {
     if (!photos.packed || !photos.sealed || !form.qty) {
       alert('Missing required fields or photos');
       return;
@@ -57,10 +57,10 @@ const StorekeeperView = ({ data, save, user, addNotification }) => {
       preparedAt: new Date().toISOString(),
       status: 'pending_approval'
     };
-    save('dispatches', [...data.dispatches, dispatch]);
-    save('batches', data.batches.map(b =>
-      b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b
-    ));
+    try {
+      await save('dispatches', [...data.dispatches, dispatch]);
+      await save('batches', data.batches.map(b => b.id === batch.id ? { ...b, status: 'dispatch_prepared' } : b));
+    } catch (error) { alert(error.message || 'Dispatch could not be saved.'); return; }
     addNotification('Dispatch Prepared', `${batch.productName} ready for approval`, 'info');
     alert('✅ Dispatch prepared');
     setView('home');
