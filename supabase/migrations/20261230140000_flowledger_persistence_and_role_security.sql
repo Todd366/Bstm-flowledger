@@ -55,7 +55,14 @@ CREATE POLICY fl_dispatches_ins ON public.fl_dispatches FOR INSERT TO authentica
   WITH CHECK (company_id=public.fl_company_id() AND public.fl_role() IN ('storekeeper','manager'));
 CREATE POLICY fl_dispatches_upd_dispatcher ON public.fl_dispatches FOR UPDATE TO authenticated
   USING (company_id=public.fl_company_id() AND public.fl_role() IN ('dispatcher','manager') AND (public.fl_role()='manager' OR status='pending_approval'))
-  WITH CHECK (company_id=public.fl_company_id() AND public.fl_role() IN ('dispatcher','manager') AND (public.fl_role()='manager' OR status='approved'));
+  WITH CHECK (company_id=public.fl_company_id() AND public.fl_role() IN ('dispatcher','manager') AND (
+    public.fl_role()='manager' OR (
+      status='approved' AND driver_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.fl_profiles p
+        WHERE p.id=driver_id AND p.company_id=public.fl_company_id() AND p.role='driver'
+      )
+    )
+  ));
 CREATE POLICY fl_dispatches_upd_driver ON public.fl_dispatches FOR UPDATE TO authenticated
   USING (company_id=public.fl_company_id() AND public.fl_role()='driver' AND driver_id=auth.uid() AND status='approved')
   WITH CHECK (company_id=public.fl_company_id() AND public.fl_role()='driver' AND driver_id=auth.uid() AND status='in_transit');
