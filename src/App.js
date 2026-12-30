@@ -153,7 +153,7 @@ const ManagerView = ({ data }) => {
 
   if (selBatch) {
     const batch = data.batches.find(b => b.id === selBatch);
-    if (!batch) { setSelBatch(null); return null; }
+    if (!batch) return <div className="rounded-lg border bg-white p-4"><p className="text-sm text-gray-700">This batch is no longer available in the loaded company records.</p><button onClick={() => setSelBatch(null)} className="mt-3 text-blue-700 font-semibold">Back to dashboard</button></div>;
     const dispatches = data.dispatches.filter(d => d.batchId === batch.id);
     const receipts   = data.receipts.filter(r => dispatches.some(d => d.id === r.dispatchId));
     const incidents  = data.incidents.filter(i => dispatches.some(d => d.id === i.dispatchId));
