@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS public.fl_app_errors (
   occurred_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.fl_app_errors DROP CONSTRAINT IF EXISTS fl_app_errors_role_check;
+ALTER TABLE public.fl_app_errors ADD CONSTRAINT fl_app_errors_role_check
+  CHECK (role IN ('storekeeper','dispatcher','driver','receiver','manager'));
+
 CREATE INDEX IF NOT EXISTS fl_app_errors_company_time_idx
   ON public.fl_app_errors (company_id, occurred_at DESC);
 
@@ -288,12 +292,14 @@ CREATE POLICY flowledger_evidence_select ON storage.objects
     )
   );
 
+DROP POLICY IF EXISTS flowledger_evidence_update ON storage.objects;
+DROP POLICY IF EXISTS flowledger_evidence_delete ON storage.objects;
 DROP POLICY IF EXISTS flowledger_evidence_insert ON storage.objects;
 CREATE POLICY flowledger_evidence_insert ON storage.objects
   FOR INSERT TO authenticated
   WITH CHECK (bucket_id = 'flowledger-evidence' AND (storage.foldername(name))[1] = public.fl_company_id());
 
-REVOKE ALL ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts, public.fl_photos, public.fl_app_errors FROM anon;
+REVOKE ALL ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts, public.fl_photos, public.fl_app_errors FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.fl_batches, public.fl_dispatches, public.fl_incidents, public.fl_receipts, public.fl_photos TO authenticated;
 GRANT SELECT, INSERT ON TABLE public.fl_app_errors TO authenticated;
 
