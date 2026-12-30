@@ -12,7 +12,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
   const [signature, setSignature] = useState(null);
 
   const complete = async () => {
-    if (!photos.received || !form.qty || !form.cond || !signature) {
+    if (!photos.received || !form.qty || Number(form.qty) < 0 || !form.cond || !signature || ((form.cond === 'damaged' || Number(form.qty) !== (data.dispatches.find(d => d.id === sel)?.quantity)) && !form.reason)) {
       alert('Add the received-items photo, quantity, condition and receiver signature.');
       return;
     }
