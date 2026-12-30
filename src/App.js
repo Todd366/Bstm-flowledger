@@ -32,7 +32,7 @@ const useStorage = () => {
     setStorageError('');
     try {
       const loaded = await loadCompanyData({ token });
-      setData(prev => ({ ...loaded, notifications: prev.notifications || [], analytics: prev.analytics || { transporterScores: {} } }));
+      setData(prev => ({ ...loaded, notifications: [], analytics: prev.analytics || { transporterScores: {} } }));
       setSession(token);
       setSessionUser(signedInUser);
     } catch (error) {
@@ -71,7 +71,7 @@ const useStorage = () => {
     setSaving(true); setStorageError('');
     try {
       const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: sessionUser });
-      setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, status:'dispatch_prepared' } : batch) }));
+      setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, remainingQuantity: Math.max(0, Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity), status: Number(batch.remainingQuantity ?? batch.quantity) - dispatch.quantity > 0 ? 'in_storage' : 'dispatch_prepared' } : batch) }));
       return saved;
     } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); throw error; }
     finally { setSaving(false); }
