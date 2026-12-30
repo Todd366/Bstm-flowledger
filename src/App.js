@@ -342,58 +342,118 @@ const App = () => {
   const [password, setPassword] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authMode, setAuthMode] = useState('login');
+  const [fullName, setFullName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [pendingRegistration, setPendingRegistration] = useState(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+
+  const finishSignIn = async session => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    const profileResponse = await fetch(
+      `${supabaseUrl}/rest/v1/fl_profiles?select=id,company_id,name,role&id=eq.${encodeURIComponent(session.user.id)}&limit=1`,
+      { headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` } }
+    );
+    const profiles = await profileResponse.json();
+    if (!profileResponse.ok) throw new Error('Could not load your FlowLedger role.');
+    const profile = profiles[0];
+    const authSession = { accessToken: session.access_token, refreshToken: session.refresh_token };
+    if (!profile) {
+      setPendingRegistration({ session: authSession, userId: session.user.id });
+      setAuthMode('register-company');
+      setAuthError('');
+      return;
+    }
+    if (!profile.company_id || !isAllowedFlowLedgerRole(profile.role)) {
+      throw new Error('Your account has no active FlowLedger company role. Ask your company manager to provision your profile.');
+    }
+    const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
+    await load(authSession, signedInUser);
+    setAccessToken(authSession);
+    setUser(signedInUser);
+    setPassword('');
+    setPendingRegistration(null);
+  };
 
   const login = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
     const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-    if (!supabaseUrl || !supabaseKey) {
-      setAuthError('Authentication is not configured for this deployment.');
-      return;
-    }
-    if (!email.trim() || !password) {
-      setAuthError('Enter your email and password.');
-      return;
-    }
-    setAuthBusy(true);
-    setAuthError('');
+    if (!supabaseUrl || !supabaseKey) { setAuthError('Authentication is not configured for this deployment.'); return; }
+    if (!email.trim() || !password) { setAuthError('Enter your email and password.'); return; }
+    setAuthBusy(true); setAuthError('');
     try {
-      const signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-        method: 'POST',
-        headers: { apikey: supabaseKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password })
+      const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method:'POST', headers:{ apikey:supabaseKey, 'Content-Type':'application/json' },
+        body:JSON.stringify({ email:email.trim().toLowerCase(), password })
       });
-      const session = await signIn.json();
-      if (!signIn.ok || !session.access_token || !session.user?.id) {
-        throw new Error(session.msg || session.message || 'Email or password is incorrect.');
+      const session = await response.json();
+      if (!response.ok || !session.access_token || !session.user?.id) {
+        const message = session.msg || session.message || session.error_description || '';
+        throw new Error(/invalid login credentials/i.test(message) ? 'Email or password is incorrect. If you have not registered yet, choose Create account.' : (message || 'Sign-in failed.'));
       }
-      const profileResponse = await fetch(
-        `${supabaseUrl}/rest/v1/fl_profiles?select=id,company_id,name,role&id=eq.${encodeURIComponent(session.user.id)}&limit=1`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` } }
-      );
-      const profiles = await profileResponse.json();
-      if (!profileResponse.ok) throw new Error('Could not load your FlowLedger role.');
-      const profile = profiles[0];
-      if (!profile || !profile.company_id || !isAllowedFlowLedgerRole(profile.role)) {
-        await fetch(`${supabaseUrl}/auth/v1/logout`, {
-          method: 'POST',
-          headers: { apikey: supabaseKey, Authorization: `Bearer ${session.access_token}` }
-        }).catch(() => {});
-        throw new Error('This account has no active FlowLedger company role. Ask the company manager to provision your profile.');
+      await finishSignIn(session);
+    } catch(error) { setAuthError(error.message || 'Sign-in failed.'); }
+    finally { setAuthBusy(false); }
+  };
+
+  const createAccount = async () => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseKey) { setAuthError('Authentication is not configured for this deployment.'); return; }
+    if (!email.trim() || password.length < 8) { setAuthError('Enter an email and a password of at least 8 characters.'); return; }
+    setAuthBusy(true); setAuthError('');
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+        method:'POST', headers:{ apikey:supabaseKey, 'Content-Type':'application/json' },
+        body:JSON.stringify({ email:email.trim().toLowerCase(), password, data:{ full_name:fullName.trim() } })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.msg || result.message || result.error_description || 'Account creation failed.');
+      if (!result.access_token || !result.user?.id) {
+        setAuthError('Account created. Check your email to confirm the address, then sign in to finish company setup.');
+        setAuthMode('login'); setPassword('');
+        return;
       }
-      const signedInUser = { id: profile.id, name: profile.name, role: String(profile.role).toLowerCase(), companyId: profile.company_id };
-      const authSession = { accessToken: session.access_token, refreshToken: session.refresh_token };
-      await load(authSession, signedInUser);
-      setAccessToken(authSession);
-      setUser(signedInUser);
-      setPassword('');
-    } catch (error) {
-      setAuthError(error.message || 'Sign-in failed. Try again.');
-      setPassword('');
-    } finally {
-      setAuthBusy(false);
-    }
+      await finishSignIn(result);
+    } catch(error) { setAuthError(error.message || 'Account creation failed.'); }
+    finally { setAuthBusy(false); }
+  };
+
+  const registerCompany = async () => {
+    if (!pendingRegistration?.session) { setAuthError('Your registration session expired. Sign in again.'); return; }
+    if (fullName.trim().length < 2 || companyName.trim().length < 2) { setAuthError('Enter your full name and company name.'); return; }
+    setAuthBusy(true); setAuthError('');
+    try {
+      const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+      const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/fl_register_company`, {
+        method:'POST',
+        headers:{ apikey:supabaseKey, Authorization:`Bearer ${pendingRegistration.session.accessToken}`, 'Content-Type':'application/json' },
+        body:JSON.stringify({ p_company_name:companyName.trim(), p_full_name:fullName.trim() })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.details || 'Company registration failed.');
+      await finishSignIn({ access_token:pendingRegistration.session.accessToken, refresh_token:pendingRegistration.session.refreshToken, user:{id:pendingRegistration.userId} });
+    } catch(error) { setAuthError(error.message || 'Company registration failed.'); }
+    finally { setAuthBusy(false); }
+  };
+
+  const resetPassword = async () => {
+    const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+    const supabaseKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    if (!email.trim()) { setAuthError('Enter your email address first.'); return; }
+    setAuthBusy(true); setAuthError('');
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/recover`, {
+        method:'POST', headers:{ apikey:supabaseKey, 'Content-Type':'application/json' },
+        body:JSON.stringify({ email:email.trim().toLowerCase() })
+      });
+      if (!response.ok) { const result=await response.json().catch(()=>({})); throw new Error(result.message || 'Password reset request failed.'); }
+      setAuthError('If an account exists for this email, a password-reset message has been sent.');
+    } catch(error) { setAuthError(error.message); }
+    finally { setAuthBusy(false); }
   };
 
   const logout = async () => {
@@ -418,22 +478,38 @@ const App = () => {
             <h1 className="text-4xl font-bold text-white tracking-tight">FlowLedger</h1>
             <p className="text-blue-200 text-sm mt-1">Enterprise Custody Intelligence</p>
           </div>
-          <form className="bg-white rounded-3xl p-8 shadow-2xl" onSubmit={event => { event.preventDefault(); login(); }}>
-            <p className="text-gray-600 text-sm text-center mb-4 font-semibold">Sign in with your assigned account</p>
-            <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-email">Email</label>
-            <input id="flowledger-email" type="email" autoComplete="username" required
-              className="w-full p-4 border-2 border-gray-200 rounded-xl mb-3 focus:border-blue-500 focus:outline-none"
-              value={email} onChange={event => setEmail(event.target.value)} />
-            <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-password">Password</label>
-            <input id="flowledger-password" type="password" autoComplete="current-password" required
-              className="w-full p-4 border-2 border-gray-200 rounded-xl mb-4 focus:border-blue-500 focus:outline-none"
-              value={password} onChange={event => setPassword(event.target.value)} />
-            {authError && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">{authError}</p>}
-            <button type="submit" disabled={authBusy}
-              className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white p-4 rounded-xl font-bold text-lg shadow-lg disabled:opacity-60">
-              {authBusy ? 'Signing in…' : 'Sign in'}
-            </button>
-          </form>
+          {authMode === 'register-company' ? (
+            <form className="bg-white rounded-3xl p-8 shadow-2xl space-y-3" onSubmit={event => { event.preventDefault(); registerCompany(); }}>
+              <h2 className="text-xl font-bold text-gray-900">Set up your company</h2>
+              <p className="text-sm text-gray-600">Your account is authenticated. Create the company workspace; your account becomes its first manager.</p>
+              <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-full-name">Full name</label>
+              <input id="flowledger-full-name" required minLength="2" autoComplete="name" className="w-full p-3 border-2 border-gray-200 rounded-xl" value={fullName} onChange={event=>setFullName(event.target.value)} />
+              <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-company">Company name</label>
+              <input id="flowledger-company" required minLength="2" className="w-full p-3 border-2 border-gray-200 rounded-xl" value={companyName} onChange={event=>setCompanyName(event.target.value)} />
+              {authError && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg p-3">{authError}</p>}
+              <button disabled={authBusy} className="w-full bg-blue-700 text-white p-4 rounded-xl font-bold disabled:opacity-60">{authBusy?'Creating company…':'Create company workspace'}</button>
+            </form>
+          ) : (
+            <form className="bg-white rounded-3xl p-8 shadow-2xl" onSubmit={event => { event.preventDefault(); authMode === 'signup' ? createAccount() : login(); }}>
+              <p className="text-gray-600 text-sm text-center mb-4 font-semibold">{authMode === 'signup' ? 'Create your FlowLedger account' : 'Sign in with your FlowLedger account'}</p>
+              {authMode === 'signup' && <>
+                <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-full-name">Full name</label>
+                <input id="flowledger-full-name" type="text" autoComplete="name" required minLength="2" className="w-full p-4 border-2 border-gray-200 rounded-xl mb-3" value={fullName} onChange={event=>setFullName(event.target.value)} />
+              </>}
+              <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-email">Email</label>
+              <input id="flowledger-email" type="email" autoComplete="username" required className="w-full p-4 border-2 border-gray-200 rounded-xl mb-3 focus:border-blue-500 focus:outline-none" value={email} onChange={event=>setEmail(event.target.value)} />
+              <label className="block text-sm font-medium text-gray-700" htmlFor="flowledger-password">Password</label>
+              <input id="flowledger-password" type="password" autoComplete={authMode === 'signup'?'new-password':'current-password'} minLength={authMode === 'signup'?8:undefined} required className="w-full p-4 border-2 border-gray-200 rounded-xl mb-4 focus:border-blue-500 focus:outline-none" value={password} onChange={event=>setPassword(event.target.value)} />
+              {authError && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">{authError}</p>}
+              <button type="submit" disabled={authBusy} className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white p-4 rounded-xl font-bold text-lg shadow-lg disabled:opacity-60">{authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'}</button>
+              <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
+                {authMode === 'login' ? <>
+                  <button type="button" className="text-blue-700 font-semibold" onClick={()=>{setAuthMode('signup');setAuthError('');}}>Create account</button>
+                  <button type="button" className="text-gray-600 underline" onClick={resetPassword} disabled={authBusy}>Forgot password?</button>
+                </> : <button type="button" className="text-blue-700 font-semibold" onClick={()=>{setAuthMode('login');setAuthError('');}}>Already have an account? Sign in</button>}
+              </div>
+            </form>
+          )}
           <p className="text-blue-300 text-xs text-center mt-4">Powered by BSTM Systems • Botswana</p>
           <p className="mx-auto mt-3 max-w-sm text-center text-xs text-blue-200">Privacy: company records, evidence photos and signatures are stored in private company-scoped storage. Terms and privacy notice are drafts pending legal review. Sign in only with an account authorized by your company.</p>
         </div>
