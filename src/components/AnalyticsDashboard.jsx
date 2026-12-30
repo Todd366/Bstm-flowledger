@@ -12,7 +12,7 @@ const AnalyticsDashboard = ({ data }) => {
   const lossValue = data.incidents.reduce((sum, inc) => {
     const dispatch = data.dispatches.find(d => d.id === inc.dispatchId);
     const batch = data.batches.find(b => b.id === dispatch?.batchId);
-    const lostQty = (inc.quantityExpected - inc.quantityReceived) || 0;
+    const lostQty = Math.max(0, (inc.quantityExpected - inc.quantityReceived) || 0);
     return sum + (lostQty * (batch?.unitCost || 0));
   }, 0);
 
@@ -110,12 +110,12 @@ const AnalyticsDashboard = ({ data }) => {
           <div>
             <h3 className="text-xl font-bold flex items-center gap-2">
               <DollarSign className="w-6 h-6" />
-              Estimated Savings
+              Documented Discrepancy Value
             </h3>
-            <p className="text-3xl font-bold mt-2">P {lossValue > 0 ? (lossValue * 3).toLocaleString() : '0'}</p>
+            <p className="text-3xl font-bold mt-2">P {lossValue.toLocaleString()}</p>
           </div>
           <p className="text-sm opacity-90 max-w-xs">
-            Prevented losses through photo evidence & accountability
+            Calculated from recorded quantity shortfalls and batch unit cost. Not a savings estimate.
           </p>
         </div>
       </div>
