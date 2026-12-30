@@ -2,16 +2,18 @@ import React, { useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import PhotoCapture from './PhotoCapture';
 import TrustBadge from './TrustBadge';
+import SignaturePad from './SignaturePad';
 import { sendElosEvent } from '../utils/elosEvents';
 
 const ReceiverView = ({ data, save, user, addNotification }) => {
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
   const [photos, setPhotos] = useState({});
+  const [signature, setSignature] = useState(null);
 
   const complete = () => {
-    if (!photos.received || !form.qty || !form.cond) {
-      alert('Complete all required fields');
+    if (!photos.received || !form.qty || !form.cond || !signature) {
+      alert('Add the received-items photo, quantity, condition and receiver signature.');
       return;
     }
     const dispatch = data.dispatches.find(d => d.id === sel);
@@ -60,7 +62,8 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
       photos,
       receivedBy: user.name,
       receivedAt: new Date().toISOString(),
-      hasIncident: mismatch || damaged
+      hasIncident: mismatch || damaged,
+      signature
     };
 
     save('receipts', [...data.receipts, receipt]);
@@ -82,6 +85,7 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
     setSel(null);
     setForm({});
     setPhotos({});
+    setSignature(null);
   };
 
   const transit = data.dispatches.filter(d => d.status === 'in_transit');
@@ -135,14 +139,9 @@ const ReceiverView = ({ data, save, user, addNotification }) => {
             </select>
           </>
         )}
-        <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
-          <p className="font-semibold text-sm mb-2">Digital Signature</p>
-          <div className="bg-gray-100 h-16 rounded flex items-center justify-center">
-            <p className="text-gray-500 text-sm">✓ Digitally signed by {user.name}</p>
-          </div>
-        </div>
+        <SignaturePad onChange={setSignature} />
         <div className="flex gap-3">
-          <button onClick={() => { setSel(null); setForm({}); setPhotos({}); }} className="flex-1 bg-gray-200 p-3 rounded-lg font-semibold">Cancel</button>
+          <button onClick={() => { setSel(null); setForm({}); setPhotos({}); setSignature(null); }} className="flex-1 bg-gray-200 p-3 rounded-lg font-semibold">Cancel</button>
           <button onClick={complete} className="flex-1 bg-green-600 text-white p-3 rounded-lg font-bold">Submit Receipt</button>
         </div>
       </div>
