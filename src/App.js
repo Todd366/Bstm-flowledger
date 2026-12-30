@@ -297,6 +297,7 @@ const App = () => {
   const [accessToken, setAccessToken] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [showNotifications,setShowNotifications] = useState(false);
 
   const login = async () => {
     const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
@@ -423,12 +424,12 @@ const App = () => {
           </div>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-white bg-opacity-20 px-3 py-1 rounded-full">
-              <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
+              <div className={`w-2 h-2 rounded-full ${syncState === "error" ? "bg-red-400" : syncState === "saving" || syncState === "loading" ? "bg-amber-300 animate-pulse" : syncState === "synced" ? "bg-green-400" : "bg-gray-300"}`} />
               <span className="text-xs font-semibold">{syncState === 'synced' ? 'Synced' : syncState === 'saving' ? 'Saving…' : syncState === 'loading' ? 'Loading…' : syncState === 'error' ? 'Sync issue' : 'Offline'}</span>
             </div>
             <NotificationBell
               count={(data.notifications || []).filter(n => !n.read).length}
-              onClick={() => {}}
+              onClick={() => setShowNotifications(value => !value)}
             />
             <button
               onClick={logout}
@@ -440,6 +441,10 @@ const App = () => {
         </div>
       </header>
 
+      {showNotifications && <div className="fixed right-4 top-20 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-4 shadow-2xl">
+        <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-gray-900">Notifications</h3><button onClick={() => setShowNotifications(false)} className="text-gray-500" aria-label="Close notifications">×</button></div>
+        {(data.notifications || []).length === 0 ? <p className="py-4 text-center text-sm text-gray-500">No notifications yet.</p> : (data.notifications || []).slice(0,8).map(n => <div key={n.id} className="border-t border-gray-100 py-2"><p className="text-sm font-semibold">{n.type}</p><p className="text-xs text-gray-600">{n.message}</p><p className="text-xs text-gray-400">{new Date(n.timestamp).toLocaleString()}</p></div>)}
+      </div>}
       <main className="max-w-2xl mx-auto p-4 pb-24">
         {syncError && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">Database sync issue: {syncError}</div>}
         {user.role === 'storekeeper' && <StorekeeperView {...sharedProps} />}
