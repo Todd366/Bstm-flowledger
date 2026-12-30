@@ -69,7 +69,7 @@ const useStorage = () => {
     if (!session) throw new Error('Your server session has expired. Sign in again.');
     setSaving(true); setStorageError('');
     try {
-      const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: window.__flowledgerUser });
+      const saved = await prepareDispatchWorkflow({ dispatch, token: session, user: sessionUser });
       setData(prev => ({ ...prev, dispatches: [...prev.dispatches, saved], batches: prev.batches.map(batch => batch.id === dispatch.batchId ? { ...batch, status:'dispatch_prepared' } : batch) }));
       return saved;
     } catch (error) { setStorageError(error.message || 'Dispatch preparation failed.'); throw error; }
@@ -80,7 +80,7 @@ const useStorage = () => {
     if (!session) throw new Error('Your server session has expired. Sign in again.');
     setSaving(true); setStorageError('');
     try {
-      const saved = await persistReceiptWorkflow({ receipt, incident, token: session, user: window.__flowledgerUser });
+      const saved = await persistReceiptWorkflow({ receipt, incident, token: session, user: sessionUser });
       setData(prev => ({
         ...prev,
         receipts: [...prev.receipts, saved.receipt],
