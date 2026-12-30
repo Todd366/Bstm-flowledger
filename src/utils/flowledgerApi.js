@@ -95,10 +95,10 @@ export async function loadFlowLedger(token) {
   };
 }
 
-async function persistRows(table, rows, token) {
+async function persistRows(table, rows, token, conflictMode = 'merge-duplicates') {
   if (!rows.length) return;
   await request(`/rest/v1/${table}?on_conflict=id`,token,{
-    method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+    method:'POST',headers:{Prefer:`resolution=${conflictMode},return=minimal`},
     body:JSON.stringify(rows)
   });
 }
@@ -131,7 +131,7 @@ export async function persistFlowLedgerCollection(key, value, session) {
     const batchByDispatch = Object.fromEntries(dispatches.map(d=>[d.id,d.batch_id]));
     const rows = [];
     for (const i of scoped) rows.push(fromIncident({...i,batchId:i.batchId || batchByDispatch[i.dispatchId],photos:await uploadPhotoSet(i.photos,session,i.id)}));
-    return persistRows('fl_incidents',rows,session.accessToken);
+    return persistRows('fl_incidents',rows,session.accessToken,'ignore-duplicates');
   }
   if (key === 'receipts') {
     const dispatches = await request('/rest/v1/fl_dispatches?select=id,batch_id',session.accessToken);
@@ -142,7 +142,7 @@ export async function persistFlowLedgerCollection(key, value, session) {
       const signature = r.signature?.data ? await uploadEvidence(r.signature,session,r.id,'receiver-signature') : null;
       rows.push(fromReceipt({...r,batchId:r.batchId || batchByDispatch[r.dispatchId],photos,signaturePath:signature?.path,signedBy:session.userId,signedAt:signature ? new Date().toISOString() : null}));
     }
-    return persistRows('fl_receipts',rows,session.accessToken);
+    return persistRows('fl_receipts',rows,session.accessToken,'ignore-duplicates');
   }
 }
 
@@ -159,7 +159,7 @@ export async function uploadEvidence(photo, session, recordId, kind) {
   });
   if (!response.ok) throw new Error('Evidence upload failed. The record was not marked as saved.');
   await request('/rest/v1/fl_photos?on_conflict=id',session.accessToken,{
-    method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+    method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},
     body:JSON.stringify({id:`PHO-${recordId}-${kind}-${photo.id || Date.now()}`,company_id:session.companyId,batch_id:null,kind,sha256,bytes:bytes.length,taken_at:photo.timestamp || new Date().toISOString(),taken_by:session.userId,path})
   });
   return {path,sha256,bytes:bytes.length};
